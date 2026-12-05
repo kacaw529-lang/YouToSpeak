@@ -53,6 +53,7 @@ header{
 }
 .logo small{color:var(--ink-soft);font-size:.8rem}
 .spacer{flex:1}
+.tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 button{
   font-family:var(--body);font-size:.9rem;font-weight:700;
   border:1px solid var(--line);border-radius:10px;
@@ -75,7 +76,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 /* 設定面板 */
 #settings{
   background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-  padding:18px 22px;display:none;grid-template-columns:1fr 1fr;gap:18px 32px;
+  padding:18px 22px;display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px;
 }
 #settings.open{display:grid}
 .setting label{display:block;font-weight:700;font-size:.9rem;margin-bottom:6px}
@@ -222,10 +223,11 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 #roleSeg .role-lab{font-size:.8rem;font-weight:700;color:var(--ink-soft);padding:0 10px}
 /* AI 生成對話彈窗 */
 .dlg-card{max-width:620px;max-height:90vh;overflow-y:auto}
-.dlg-form{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-bottom:12px}
-.dlg-form label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:700}
+.dlg-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px;margin-bottom:12px}
+.dlg-form label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:700;min-width:0}
 .dlg-form .full{grid-column:1 / -1}
 .dlg-form input,.dlg-form select,.dlg-form textarea{
+  width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;
   font-family:var(--body);font-size:.9rem;font-weight:400;color:var(--ink);
   border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff;
 }
@@ -235,7 +237,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 .pl{padding:6px 0;border-bottom:1px dashed var(--line);font-size:.95rem;line-height:1.6}
 .pl:last-child{border-bottom:none}
 .pl .pz{font-size:.82rem;color:var(--ink-soft)}
-@media (max-width:640px){ .dlg-form{grid-template-columns:1fr} }
+@media (max-width:640px){ .dlg-form{grid-template-columns:minmax(0,1fr)} }
 /* 派送作業 */
 #hwLink{
   width:100%;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:.78rem;line-height:1.5;
@@ -301,7 +303,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 .result-card{
   background:var(--card);border-radius:20px;padding:32px 38px;max-width:480px;width:100%;
   text-align:center;box-shadow:0 20px 60px rgba(34,48,63,.25);
-  max-height:88vh;overflow-y:auto;
+  max-height:88vh;overflow-y:auto;overflow-x:hidden;min-width:0;
 }
 .result-card h2{font-family:var(--display);font-weight:600;font-size:1.5rem;margin-bottom:6px}
 .result-card .sub{color:var(--ink-soft);font-size:.9rem;margin-bottom:14px}
@@ -349,6 +351,7 @@ button.mini{padding:3px 10px;font-size:.8rem;border-radius:8px}
 .modal-bg.show{display:flex}
 .modal-card{
   background:var(--card);border-radius:20px;padding:28px 32px;max-width:560px;width:100%;
+  min-width:0;overflow-x:hidden;margin:auto;
   box-shadow:0 20px 60px rgba(34,48,63,.25);
 }
 .modal-card h2{font-family:var(--display);font-weight:600;font-size:1.25rem;margin-bottom:10px}
@@ -364,8 +367,63 @@ button.mini{padding:3px 10px;font-size:.8rem;border-radius:8px}
 @media (prefers-reduced-motion:reduce){.lcard .chev{transition:none}}
 footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink-soft)}
 @media (max-width:640px){
-  #settings{grid-template-columns:1fr}
-  #reader{font-size:1.35rem;padding:22px}
+  /* 頁首：標題一行、按鈕一列可左右滑動，常用的排前面 */
+  header{padding:10px 12px;gap:8px}
+  .logo{width:100%;flex-wrap:wrap;row-gap:2px}
+  .logo h1{font-size:1.08rem}
+  .logo small{font-size:.72rem}
+  .spacer{display:none}
+  .tools{width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+  .tools button{flex:none;padding:7px 11px;font-size:.84rem}
+  #btnDialog{order:1} #btnShare{order:2} #btnSettings{order:3} #btnSample{order:4}
+  #btnFile{order:5} #btnPaste{order:6} #btnPolish{order:7}
+  /* 主畫面 */
+  main{padding:12px 10px;gap:12px}
+  .stage{gap:12px}
+  #settings{grid-template-columns:minmax(0,1fr);padding:14px 16px;gap:14px}
+  #reader{font-size:1.25rem;line-height:1.9;padding:16px 14px;max-height:55vh}
+  .w{padding:1px 3px}
+  #vocabBox{padding:10px 12px}
+  .vchip{font-size:.8rem;padding:5px 8px}
+  #vocabBox .vb-head{flex-wrap:wrap}
+  #vocabBox .vb-head span:not(.chev){width:100%;order:3}
+  #controls{padding:10px 12px;gap:8px}
+  #controls button{padding:7px 10px;font-size:.84rem}
+  #modeSeg,#roleSeg{width:100%}
+  #modeSeg .seg,#roleSeg .seg{flex:1}
+  #btnStart{flex:1 1 100%;order:-1;padding:10px;font-size:1rem}
+  #liveText{flex:1 1 100%;min-width:0;white-space:normal;line-height:1.5}
+  #stats{width:100%}
+  #hwBanner,#notice{padding:10px 14px;font-size:.86rem}
+  /* 彈窗：留邊小、字級適中、欄位 16px 避免 iPhone 點擊時自動放大 */
+  .modal-bg{padding:8px}
+  .modal-card{padding:18px 16px;border-radius:16px}
+  .dlg-card{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
+  .modal-card h2{font-size:1.1rem}
+  .modal-card .steps{font-size:.82rem;line-height:1.65}
+  .dlg-form{gap:10px}
+  .dlg-form input,.dlg-form select,.dlg-form textarea,#pasteArea,#hwLink,
+  .setting select,.setting input[type="number"],#geminiKey{font-size:16px}
+  .rc-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .rc-actions button{flex:1 1 auto;margin:0}
+  .result-card{padding:22px 16px;border-radius:16px;max-height:calc(100dvh - 16px)}
+  .result-card h2{font-size:1.25rem}
+  .result-grid{gap:8px}
+  .result-grid .num{font-size:1.4rem}
+  #overlay{padding:8px}
+  .clip{flex-wrap:wrap}
+  .clip .ctext{flex:1 1 100%}
+  #qrTitle{font-size:1.2rem}
+  /* 課文跟著頁面捲動（不在頁面裡再包一個小捲動框） */
+  #reader{max-height:none;overflow:visible}
+  /* 練習控制列固定在螢幕下方，隨時按得到 */
+  #controls{position:sticky;bottom:0;z-index:20;box-shadow:0 -6px 18px rgba(34,48,63,.12)}
+  body.practicing #modeSeg, body.practicing #roleSeg, body.practicing #btnBlind,
+  body.practicing #btnVoice, body.practicing #btnReset{display:none}
+  #modeSeg .seg,#roleSeg .seg{padding:8px 4px;font-size:.8rem;white-space:nowrap}
+  /* 單字面板收合時只剩一行 */
+  #vocabBox.collapsed .vb-head span:not(.chev){display:none}
+  .scan-head span{flex:1 1 100%}
 }
 </style>
 </head>
@@ -377,6 +435,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
     <small>逐詞辨識．即時回饋</small>
   </div>
   <div class="spacer"></div>
+  <div class="tools">
   <button id="btnFile">📄 載入 TXT / SRT / XLSX</button>
   <button id="btnPaste">📋 貼上逐字稿</button>
   <button id="btnPolish">🪄 AI 修飾</button>
@@ -384,6 +443,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
   <button id="btnShare">🔗 派送作業</button>
   <button id="btnSample">✨ 載入範例</button>
   <button id="btnSettings">⚙️ 設定</button>
+  </div>
   <input type="file" id="fileInput" accept=".txt,.srt,.xlsx">
 </header>
 
@@ -485,7 +545,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <div id="reader" tabindex="0">
         <div class="placeholder">
           <strong>還沒有課文。</strong><br>
-          點右上角「載入 TXT / SRT / XLSX」選擇檔案，或先按「載入範例」試試看。<br>
+          按上方的「📄 載入 TXT / SRT / XLSX」選擇檔案，或先按「✨ 載入範例」試試看。<br>
           （XLSX 支援 Language Reactor 匯出格式：練習 B 欄英文，C 欄翻譯會顯示在句子下方）<br><br>
           載入後按「▶ 開始練習」，對著麥克風把黃色標記的詞唸出來，<br>
           唸對就會自動前進；也可以直接點擊任何一個詞，從那裡開始練。
@@ -581,8 +641,8 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
     <div class="dlg-form">
       <label class="full">練習用途
         <select id="dlgPurpose">
-          <option value="chat" selected>💬 生活情境對話（練口說應對）</option>
-          <option value="gsat">📚 學測單字複習（用句子學單字與句型）</option>
+          <option value="chat" selected>💬 生活情境對話（練應對）</option>
+          <option value="gsat">📚 學測單字複習（單字＋句型）</option>
         </select>
       </label>
       <label class="full">主題情境
@@ -609,7 +669,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
           <button type="button" id="btnScanClear" class="mini" hidden>清除</button>
         </div>
         <textarea id="gsWords" rows="4" placeholder="例：adopt, impact, campaign, convenient, reduce&#10;可用逗號、空白或換行分隔，片語請用逗號分開（例：take advantage of）。&#10;留空則由 AI 依上方級別挑選。"></textarea>
-        <div class="hw-note scan-tip">📷 拍下單字書頁面（可一次選多張），AI 會讀出每個主單字和書上的中文意思，例句與衍生字不列入。也可以按 Ctrl+V 貼上截圖，或把照片拖曳到這裡。照片會送到 Google Gemini 辨識。</div>
+        <div class="hw-note scan-tip">📷 可一次拍多頁，只讀主單字和書上的中文，例句不列入。電腦上可按 Ctrl+V 貼上截圖或拖曳照片。照片會送到 Google Gemini 辨識。</div>
         <div id="scanInfo" class="scan-info" hidden></div>
         <div id="wordChips" class="wchips"></div>
         <input type="file" id="scanInput" accept="image/*" multiple hidden>
@@ -1181,7 +1241,8 @@ function renderVocabBox(){
     body.appendChild(pt);
   }
   box.append(head, body);
-  box.classList.remove("collapsed");
+  // 手機上預設收合成一行，讓要練習的課文直接出現在第一個畫面
+  box.classList.toggle("collapsed", !!(window.matchMedia && matchMedia("(max-width:640px)").matches));
   box.hidden = false;
 }
 /* 結果畫面：本關目標單字的掌握情形 */
@@ -2163,6 +2224,7 @@ btnStart.onclick = ()=>{
   if (!S.words.length) return;
   hideNotice();
   S.running = true;
+  document.body.classList.add("practicing");   // 手機上練習中只留精簡控制列
   btnStart.textContent = "⏸ 暫停";
   btnStart.classList.remove("primary");
   S.rec = buildRecognition();
@@ -2176,6 +2238,7 @@ btnStart.onclick = ()=>{
 };
 function stopSession(silent){
   S.running=false; S.speaking=false;
+  document.body.classList.remove("practicing");
   clearShadowTimer();
   S.shadow.phase="idle";
   chunkRecStop(null);
@@ -2813,7 +2876,7 @@ const GSAT_SAMPLE = {
 /* 生成彈窗：依用途切換欄位與說明 */
 const DLG_STEPS = {
   chat: "指定主題與程度，AI 會寫出<b>貼近真實口語</b>的對話（自然的縮寫、簡短回應、真實情境用語），並附台灣慣用的中文翻譯。需先在「⚙️ 設定」填入 Gemini 金鑰。",
-  gsat: "AI 會寫出<b>原創</b>的學測風格內容，把要複習的單字放進有上下文的句子，並搭配學測常見句型。目標單字會以<b>粗體底線</b>標示，附中文翻譯與「本課用法」。建議貼上單字書某一回的單字，複習範圍最精準。"
+  gsat: "AI 寫出<b>原創</b>的學測風格句子，把要複習的單字放進上下文，並搭配常見句型。目標單字以<b>粗體底線</b>標示，附翻譯與「本課用法」。"
 };
 function dlgPurpose(){ return $("dlgPurpose").value; }
 function refreshPurposeUI(){
@@ -2827,7 +2890,7 @@ function refreshPurposeUI(){
   $("roleBWrap").hidden = art;
   $("dlgLenLab").textContent = g ? "句數" : "對話長度";
   $("dlgTopic").placeholder = g
-    ? "例：減塑生活、AI 與學習、社群媒體（有放單字時可留空，由 AI 依單字挑主題）"
+    ? "例：減塑生活、AI 與學習（有放單字可留空）"
     : "例：在早餐店點餐、下課邀同學打球、問路去圖書館";
   $("dlgTargetLab").textContent = g ? "目標句型（選填）" : "目標句型／單字（選填）";
   $("dlgTarget").placeholder = g
