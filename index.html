@@ -178,6 +178,46 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 .spk1{background:#FBE8EF;color:#9A3A5E}
 .spk.me{box-shadow:0 0 0 2px var(--hl)}
 .w.partner{background:#EDF2F7;color:#4A6076}
+/* 學測目標單字：粗體＋底線，在任何狀態色上都看得出來 */
+.w.tw{font-weight:700;text-decoration:underline;text-decoration-color:#E0A100;text-decoration-thickness:3px;text-underline-offset:5px}
+#vocabBox{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px}
+#vocabBox .vb-head{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:600;font-size:.98rem;cursor:pointer;user-select:none}
+#vocabBox .vb-head .chev{margin-left:auto;font-size:.8rem;color:var(--ink-soft);transition:transform .2s}
+#vocabBox.collapsed .vb-head .chev{transform:rotate(-90deg)}
+#vocabBox.collapsed .vb-body{display:none}
+#vocabBox .vb-body{margin-top:10px}
+.vchips{display:flex;flex-wrap:wrap;gap:8px}
+.vchip{
+  border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#FFFCF0;
+  font-size:.86rem;line-height:1.45;text-align:left;font-weight:400;
+}
+.vchip b{font-size:.95rem}
+.vchip .vpos{color:var(--ink-soft);font-size:.75rem;margin:0 4px}
+.vchip .vuse{display:block;color:var(--accent);font-size:.78rem}
+.vpats{margin-top:10px;font-size:.86rem;line-height:1.8;color:var(--ink)}
+.vpats .pt{display:inline-block;background:#EEF4FB;border-radius:8px;padding:1px 8px;margin:2px 6px 2px 0}
+.pl b.ptw{color:#B07800;text-decoration:underline;text-decoration-color:#E0A100}
+.pv{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;font-size:.86rem;line-height:1.7}
+.pv .warn{color:#B4444A}
+.badge.tw{background:#FFF1C9;color:#8A6200}
+.use-row{display:flex;align-items:center;gap:10px;padding:4px 0 8px;font-size:.95rem;border-bottom:1px dashed var(--line);margin-bottom:6px}
+.use-row .ptext{flex:1}
+/* 拍照讀取單字 */
+.dlg-form .scan-wrap{display:flex;flex-direction:column;gap:6px;font-size:.85rem;font-weight:700}
+.dlg-form .scan-wrap.drag textarea{outline:3px dashed var(--accent);outline-offset:2px}
+.scan-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.scan-head span{flex:1}
+.scan-tip{font-weight:400;margin:0}
+.scan-info{font-weight:400;font-size:.84rem;line-height:1.7;background:#EEF4FB;border-radius:10px;padding:8px 12px}
+.scan-info button{margin-left:6px}
+.scan-info .warn{color:#B4444A}
+.wchips{display:flex;flex-wrap:wrap;gap:6px;font-weight:400}
+.wchip{display:inline-flex;align-items:center;gap:4px;background:#FFFCF0;border:1px solid var(--line);border-radius:99px;padding:2px 4px 2px 10px;font-size:.82rem}
+.wchip small{color:var(--ink-soft)}
+.wchip button{border:none;background:none;padding:0 6px;font-size:.9rem;color:var(--ink-soft);cursor:pointer}
+.wchip button:hover{color:var(--error)}
+.wcount{width:100%;font-size:.78rem;color:var(--ink-soft)}
+.wcount.over{color:var(--error);font-weight:700}
 #roleSeg{display:flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 #roleSeg .role-lab{font-size:.8rem;font-weight:700;color:var(--ink-soft);padding:0 10px}
 /* AI 生成對話彈窗 */
@@ -382,6 +422,14 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <div class="hint">長文自動切成多個關卡，並在句子結尾處分段。國小建議 120～180 字（約 2～3 分鐘）。調整後會重新分關，本篇星等紀錄會清除。</div>
     </div>
     <div class="setting">
+      <label for="chunkMax">影子跟讀：每段最多幾個字</label>
+      <div class="range-row">
+        <input type="range" id="chunkMax" min="8" max="20" step="1" value="12">
+        <span class="range-val" id="chunkMaxVal">12 字</span>
+      </div>
+      <div class="hint">超過這個長度的句子才會切段，切點盡量落在標點處。國小建議 10～12；高中練學測句型建議 16～18，讓整個句型一口氣唸完。</div>
+    </div>
+    <div class="setting">
       <label for="shadowWait">影子跟讀：停頓幾秒後結算</label>
       <div class="range-row">
         <input type="range" id="shadowWait" min="2" max="8" step="1" value="4">
@@ -431,6 +479,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
 
   <section class="stage">
     <div id="levelBar" hidden></div>
+    <div id="vocabBox" hidden></div>
     <div id="readerCard">
       <div id="progressTrack"><div id="progressFill"></div></div>
       <div id="reader" tabindex="0">
@@ -473,6 +522,10 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <div class="cell ok"><div class="num" id="rOk">0</div><div class="lab">一次唸對</div></div>
       <div class="cell help"><div class="num" id="rHelp">0</div><div class="lab">聽了示範</div></div>
       <div class="cell skip"><div class="num" id="rSkip">0</div><div class="lab">跳過</div></div>
+    </div>
+    <div class="rc-section" id="twBox" hidden>
+      <h3>📚 本課學測單字</h3>
+      <div class="sub2" id="twSum"></div>
     </div>
     <div class="rc-section" id="fluBox" hidden>
       <h3>⏱ 朗讀流暢度</h3>
@@ -523,13 +576,53 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
 
 <div id="dlgOverlay" class="modal-bg">
   <div class="modal-card dlg-card">
-    <h2>💬 AI 生成情境對話</h2>
-    <div class="steps">指定主題與程度，AI 會寫出<b>貼近真實口語</b>的對話（自然的縮寫、簡短回應、真實情境用語），並附台灣慣用的中文翻譯。需先在「⚙️ 設定」填入 Gemini 金鑰。</div>
+    <h2 id="dlgHead">💬 AI 生成情境對話</h2>
+    <div class="steps" id="dlgSteps"></div>
     <div class="dlg-form">
-      <label class="full">主題情境
-        <input id="dlgTopic" placeholder="例：在早餐店點餐、下課邀同學打球、問路去圖書館">
+      <label class="full">練習用途
+        <select id="dlgPurpose">
+          <option value="chat" selected>💬 生活情境對話（練口說應對）</option>
+          <option value="gsat">📚 學測單字複習（用句子學單字與句型）</option>
+        </select>
       </label>
-      <label>程度
+      <label class="full">主題情境
+        <input id="dlgTopic">
+      </label>
+      <label id="gsFmtWrap" hidden>內容形式
+        <select id="gsFormat">
+          <option value="dialog" selected>兩位高中生的對話</option>
+          <option value="article">學測閱讀風格短文</option>
+        </select>
+      </label>
+      <label id="gsLvWrap" hidden>詞彙級別（大考中心參考詞彙表）
+        <select id="gsLevel">
+          <option value="L12">Level 1–2（基礎）</option>
+          <option value="L34" selected>Level 3–4（學測核心）</option>
+          <option value="L56">Level 5–6（進階）</option>
+          <option value="L36">Level 3–6（綜合複習）</option>
+        </select>
+      </label>
+      <div class="full scan-wrap" id="gsWordsWrap" hidden>
+        <div class="scan-head">
+          <span>要複習的單字（建議用單字書某一回）</span>
+          <button type="button" id="btnScan" class="mini">📷 拍照讀取單字</button>
+          <button type="button" id="btnScanClear" class="mini" hidden>清除</button>
+        </div>
+        <textarea id="gsWords" rows="4" placeholder="例：adopt, impact, campaign, convenient, reduce&#10;可用逗號、空白或換行分隔，片語請用逗號分開（例：take advantage of）。&#10;留空則由 AI 依上方級別挑選。"></textarea>
+        <div class="hw-note scan-tip">📷 拍下單字書頁面（可一次選多張），AI 會讀出每個主單字和書上的中文意思，例句與衍生字不列入。也可以按 Ctrl+V 貼上截圖，或把照片拖曳到這裡。照片會送到 Google Gemini 辨識。</div>
+        <div id="scanInfo" class="scan-info" hidden></div>
+        <div id="wordChips" class="wchips"></div>
+        <input type="file" id="scanInput" accept="image/*" multiple hidden>
+      </div>
+      <label id="gsCountWrap" hidden>AI 挑選單字數（未貼上單字時）
+        <select id="gsCount">
+          <option value="6">6 個</option>
+          <option value="8" selected>8 個</option>
+          <option value="10">10 個</option>
+          <option value="12">12 個</option>
+        </select>
+      </label>
+      <label id="dlgLevelWrap">程度
         <select id="dlgLevel">
           <option value="kids">小學英檢（GEPT Kids）｜CEFR Pre-A1～A1</option>
           <option value="elem" selected>全民英檢 初級｜CEFR A2</option>
@@ -539,7 +632,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
           <option value="sup">全民英檢 優級｜CEFR C2</option>
         </select>
       </label>
-      <label>對話長度
+      <label><span id="dlgLenLab">對話長度</span>
         <select id="dlgTurns">
           <option value="6">6 句</option>
           <option value="8" selected>8 句</option>
@@ -547,10 +640,10 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
           <option value="12">12 句</option>
         </select>
       </label>
-      <label>角色 A（選填）<input id="dlgRoleA" placeholder="例：Amy"></label>
-      <label>角色 B（選填）<input id="dlgRoleB" placeholder="例：店員／Clerk"></label>
-      <label class="full">目標句型／單字（選填）
-        <textarea id="dlgTarget" rows="2" placeholder="例：Can I have...? / How much is it? / sandwich, juice"></textarea>
+      <label id="roleAWrap">角色 A（選填）<input id="dlgRoleA" placeholder="例：Amy"></label>
+      <label id="roleBWrap">角色 B（選填）<input id="dlgRoleB" placeholder="例：店員／Clerk"></label>
+      <label class="full"><span id="dlgTargetLab">目標句型／單字（選填）</span>
+        <textarea id="dlgTarget" rows="2"></textarea>
       </label>
     </div>
     <div id="dlgPreview"></div>
@@ -559,7 +652,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <button class="primary" id="btnDlgUse" hidden>▶ 載入練習</button>
       <button id="btnDlgShare" hidden>🔗 派送作業</button>
       <button id="btnDlgSave" hidden>⬇ 下載對話稿</button>
-      <button id="btnDlgSample">📄 範例對話</button>
+      <button id="btnDlgSample">📄 看範例</button>
       <button id="btnDlgClose">關閉</button>
     </div>
   </div>
@@ -649,6 +742,8 @@ const S = {
   myRole: "",       // 學生扮演的角色
   ttsToken: 0,      // 播放代號：被中斷的語音，其結束回呼一律作廢
   title: "",        // 目前內容的名稱（派送作業用）
+  vocab: [],        // 本課目標單字：{w, pos, zh, use}
+  pats: [],         // 本課句型：{p, zh}
 };
 /* 句子型模式：影子跟讀與對話演練共用同一套「一回合一單位」引擎 */
 function isSent(){ return S.mode==="shadow" || S.mode==="dialog"; }
@@ -871,11 +966,16 @@ function parsePasted(text){
 
 /* 統一入口：記住原始列，依來源決定併句與淨化預設，再進行處理 */
 function baseName(n){ return String(n||"").replace(/\.[^.]+$/,"") || "英語口說作業"; }
-function setSource(rows, type, title){
+function setSource(rows, type, title, extra){
   S.title = title || "英語口說作業";
+  const meta = extractMeta(rows);           // 讀出 #單字、#句型 註記行（下載的學測練習稿可完整讀回）
+  rows = meta.rows;
+  S.vocab = (extra && extra.vocab) || meta.vocab;
+  S.pats  = (extra && extra.pats)  || meta.pats;
+  renderVocabBox();
   const d = detectDialogue(rows);
   S.isDialog = !!d;
-  S.origRows = d ? d.rows : rows;
+  S.origRows = d ? d.rows : attachZh(rows);
   S.speakers = d ? d.speakers : [];
   S.sourceType = type;
   const subtitleLike = (type==="xlsx" || type==="srt" || type==="yt");
@@ -895,7 +995,8 @@ function refreshRawRows(){
   S.rawRows = S.origRows.map(r=>({
     en: on ? ruleClean(r.en||"") : (r.en||""),
     zh: r.zh || null,
-    spk: r.spk || null
+    spk: r.spk || null,
+    tw: r.tw || null
   }));
   applyRows();
 }
@@ -939,6 +1040,159 @@ function detectDialogue(rows){
   });
   if (sp.length<2 || sp.length>4 || labeled<4 || labeled/Math.max(1,enLines) < 0.6) return null;
   return {rows:out, speakers:sp};
+}
+/* ===================== 學測單字：註記、標記與面板 ===================== */
+/* 讀出下載稿中的「#單字 word｜詞性｜中文｜用法」「#句型 pattern｜中文」註記行 */
+function extractMeta(rows){
+  const vocab=[], pats=[], out=[];
+  rows.forEach(r=>{
+    const line = String(r.en||"").trim();
+    let m = line.match(/^#\s*單字\s*(.+)$/);
+    if (m){
+      const f = m[1].split(/[｜|]/).map(x=>x.trim());
+      if (f[0]) vocab.push({w:f[0], pos:f[1]||"", zh:f[2]||"", use:f[3]||""});
+      return;
+    }
+    m = line.match(/^#\s*句型\s*(.+)$/);
+    if (m){
+      const f = m[1].split(/[｜|]/).map(x=>x.trim());
+      if (f[0]) pats.push({p:f[0], zh:f[1]||""});
+      return;
+    }
+    out.push(r);
+  });
+  return {rows:out, vocab, pats};
+}
+/* 一般文本：緊接在英文句後面的中文行，視為該句翻譯 */
+function attachZh(rows){
+  const out = [];
+  rows.forEach(r=>{
+    const line = String(r.en||"").trim();
+    if (line && !r.spk && isMostlyCJK(line)){
+      const prev = out[out.length-1];
+      if (prev && String(prev.en||"").trim() && !prev.zh){
+        prev.zh = line.replace(/^[（(]\s*|\s*[）)]$/g,"");
+        return;
+      }
+    }
+    out.push(Object.assign({}, r));
+  });
+  return out;
+}
+/* 詞形比對：adopt ↔ adopted／adopting、study ↔ studies、stop ↔ stopped */
+const INFL = new Set(["","s","es","d","ed","ing","ies","ied","ying","er","ers","est","ly","e","y","ely","ily"]);
+function stemMatch(t, b){
+  if (!t || !b) return false;
+  if (t === b) return true;
+  const stems = [b];
+  if (b.length >= 4 && /[ey]$/.test(b)) stems.push(b.slice(0,-1));
+  for (const st of stems){
+    if (!t.startsWith(st)) continue;
+    const suf = t.slice(st.length);
+    if (INFL.has(suf)) return true;
+    if (suf.length >= 3 && suf[0] === st[st.length-1] && INFL.has(suf.slice(1))) return true; // 子音重複
+  }
+  return false;
+}
+/* 在一串 norm 中找片語序列，回傳起點位置 */
+function seqPositions(norms, pat, eq){
+  const pos = [];
+  for (let i=0; i+pat.length<=norms.length; i++){
+    let ok = true;
+    for (let j=0; j<pat.length; j++){ if (!eq(norms[i+j], pat[j])){ ok=false; break; } }
+    if (ok) pos.push(i);
+  }
+  return pos;
+}
+/* 標記本句的目標單字：AI 回傳的原文形式（精確）＋本課單字表（容許詞形變化） */
+function markTargets(from, to, surfaces){
+  if (to <= from) return;
+  const norms = [];
+  for (let i=from; i<to; i++) norms.push(S.words[i].norm);
+  const mark = (pos, len)=>{ for (let k=0; k<len; k++) S.words[from+pos+k].tw = true; };
+  (surfaces || []).forEach(sf=>{
+    const pat = String(sf).split(/\s+/).map(normalize).filter(Boolean);
+    if (pat.length) seqPositions(norms, pat, (a,b)=>a===b).forEach(p=>mark(p, pat.length));
+  });
+  S.vocab.forEach(v=>{
+    const pat = String(v.w).split(/\s+/).map(normalize).filter(Boolean);
+    if (!pat.length) return;
+    if (pat.length === 1){
+      seqPositions(norms, pat, stemMatch).forEach(p=>mark(p, 1));
+    } else {
+      // 片語：第一個字容許任何詞形（take/took advantage of），其餘須相符
+      seqPositions(norms, pat.slice(1), (a,b)=>a===b).forEach(p=>{ if (p > 0) mark(p-1, pat.length); });
+    }
+  });
+}
+function findVocab(word){
+  const n = normalize(word);
+  return S.vocab.find(v=>{
+    const pat = String(v.w).split(/\s+/).map(normalize).filter(Boolean);
+    return pat.some(x=>stemMatch(n, x));
+  }) || null;
+}
+/* 閱讀區上方的「本課學測單字」面板：點單字聽本課用法 */
+function renderVocabBox(){
+  const box = $("vocabBox");
+  box.innerHTML = "";
+  if (!S.vocab.length && !S.pats.length){ box.hidden = true; return; }
+  const head = document.createElement("div");
+  head.className = "vb-head";
+  head.textContent = `📚 本課學測單字（${S.vocab.length}）`;
+  const tip = document.createElement("span");
+  tip.style.cssText = "font-family:var(--body);font-weight:400;font-size:.78rem;color:var(--ink-soft)";
+  tip.textContent = "點單字聽本課用法；課文中粗體底線的就是目標單字";
+  const chev = document.createElement("span");
+  chev.className = "chev"; chev.textContent = "▼";
+  head.append(tip, chev);
+  head.onclick = ()=> box.classList.toggle("collapsed");
+  const body = document.createElement("div");
+  body.className = "vb-body";
+  const chips = document.createElement("div");
+  chips.className = "vchips";
+  S.vocab.forEach(v=>{
+    const c = document.createElement("button");
+    c.className = "vchip";
+    const b = document.createElement("b"); b.textContent = v.w;
+    const pos = document.createElement("span"); pos.className = "vpos"; pos.textContent = v.pos;
+    c.append(b, pos, document.createTextNode(v.zh || ""));
+    if (v.use){
+      const u = document.createElement("span"); u.className = "vuse"; u.textContent = v.use;
+      c.appendChild(u);
+    }
+    c.onclick = ()=>{
+      if (S.running){ liveText.textContent = "練習進行中，先按「⏸ 暫停」再點單字聽用法。"; return; }
+      speakText(v.use || v.w);
+    };
+    chips.appendChild(c);
+  });
+  body.appendChild(chips);
+  if (S.pats.length){
+    const pt = document.createElement("div");
+    pt.className = "vpats";
+    pt.appendChild(document.createTextNode("🧩 本課句型："));
+    S.pats.forEach(x=>{
+      const sp = document.createElement("span");
+      sp.className = "pt";
+      sp.textContent = x.p + (x.zh ? `（${x.zh}）` : "");
+      pt.appendChild(sp);
+    });
+    body.appendChild(pt);
+  }
+  box.append(head, body);
+  box.classList.remove("collapsed");
+  box.hidden = false;
+}
+/* 結果畫面：本關目標單字的掌握情形 */
+function renderTwBox(range){
+  const tws = range.filter(w=>w.tw);
+  if (!tws.length){ $("twBox").hidden = true; return; }
+  const ok = tws.filter(w=>w.status==="done").length;
+  const weak = [...new Set(tws.filter(w=>w.status!=="done").map(w=>w.display.replace(/[^A-Za-z'’\-]/g,"")).filter(Boolean))];
+  $("twSum").textContent = `這一關目標單字出現 ${tws.length} 次，一次就唸對 ${ok} 次。` +
+    (weak.length ? `還要加強：${weak.join("、")}。下方的學習卡可以聽本課用法再練一次。` : "全部一次過關，太棒了！");
+  $("twBox").hidden = false;
 }
 /* ===================== 規則式文本淨化 ===================== */
 function ruleClean(text){
@@ -1010,7 +1264,8 @@ function mergeRows(rows){
       if (rowToSent[ri]===si && r.zh) zhParts.push(r.zh);
     });
     const zh = zhParts.join("").replace(/^[。，、；\s]+/,"").trim();
-    return {en: s.map(tk=>tk.t).join(" "), zh: zh||null};
+    const tw = [].concat(...[...new Set(s.map(tk=>tk.ri))].map(ri=>rows[ri].tw||[]));
+    return {en: s.map(tk=>tk.t).join(" "), zh: zh||null, tw: tw.length ? tw : null};
   });
 }
 /* 解析 XLSX：B 欄=英文（練習用），C 欄=翻譯（僅顯示） */
@@ -1063,6 +1318,7 @@ function loadRows(rows){
   $("levelBar").hidden = true;
   rows.forEach(row=>{
     const segs=[];
+    const first = S.words.length;
     String(row.en||"").split(/\s+/).filter(Boolean).forEach(tok=>{
       const norm = normalize(tok);
       if (norm){
@@ -1073,6 +1329,7 @@ function loadRows(rows){
       }
     });
     S.blocks.push({segs, zh:row.zh||null, spk:row.spk||null});
+    markTargets(first, S.words.length, row.tw);
   });
   render();
   if (!S.words.length){
@@ -1193,7 +1450,9 @@ function loadProgress(){
   }catch(e){ return null; }
 }
 /* 影子跟讀單位切塊：標點優先、超長均分、避免結尾孤兒（如 12+1） */
-const CHUNK_MAX = 12, CHUNK_MIN = 5;
+const CHUNK_MIN = 5;
+/* 每個跟讀單位的字數上限（設定可調）：長句才切，句型盡量保持完整 */
+function chunkMax(){ return parseInt($("chunkMax").value,10) || 12; }
 function buildShadowChunks(block, div){
   // 蒐集詞（附掛其後的獨立標點裝飾）
   const items = [];
@@ -1207,26 +1466,40 @@ function buildShadowChunks(block, div){
   let start = 0;
   items.forEach((it,i)=>{
     const punct = /[,;:—–…]["'”’)\]]*$/.test(it.d);
-    if (punct && (i-start+1) >= CHUNK_MIN && i < items.length-1){
+    if (punct && (i-start+1) >= CHUNK_MIN && (items.length-1-i) >= CHUNK_MIN){
       spans.push([start, i+1]); start = i+1;
     }
   });
   if (start < items.length) spans.push([start, items.length]);
-  // 第二階段：超過上限的段落均分（13 → 7+6，而不是 12+1）
+  // 第二階段：超過上限的段落平均切分（13 → 7+6，而不是 12+1），
+  // 切點優先落在附近的標點後面，避免把句型從中間切斷
   const pieces = [];
+  const MAXW = chunkMax();
+  const isPunct = it=> /[,.;:!?—–…]["'”’)\]]*$/.test(it.d);
   spans.forEach(([a,b])=>{
     const n = b - a;
-    if (n <= CHUNK_MAX){ pieces.push([a,b]); return; }
-    const parts = Math.ceil(n / CHUNK_MAX);
-    const size  = Math.ceil(n / parts);
-    for (let s=a; s<b; s+=size) pieces.push([s, Math.min(s+size, b)]);
+    if (n <= MAXW){ pieces.push([a,b]); return; }
+    const parts = Math.ceil(n / MAXW);
+    let start = a;
+    for (let k=1; k<parts; k++){
+      const ideal = a + Math.round(k * n / parts);
+      let cut = ideal;
+      for (let off=0; off<=3; off++){
+        const cands = off ? [ideal-off, ideal+off] : [ideal];
+        // 標點處的切點：兩邊都至少 4 字（完整子句），一般切點則由第三階段確保至少 5 字
+        const hit = cands.find(c=> c-start >= 4 && b-c >= 4 && c-start <= MAXW && isPunct(items[c-1]));
+        if (hit){ cut = hit; break; }
+      }
+      pieces.push([start, cut]); start = cut;
+    }
+    pieces.push([start, b]);
   });
   // 第三階段：結尾過短的塊併回前塊；併了會超長就與前塊重新均分
   for (let i=pieces.length-1; i>0; i--){
     const n = pieces[i][1] - pieces[i][0];
     if (n >= CHUNK_MIN) continue;
     const prevN = pieces[i-1][1] - pieces[i-1][0];
-    if (prevN + n <= CHUNK_MAX + 2){
+    if (prevN + n <= MAXW + 2){
       pieces[i-1][1] = pieces[i][1];
       pieces.splice(i,1);
     } else {
@@ -1319,6 +1592,7 @@ function paint(){
     const w = S.words[i];
     if (!w || !w.el) continue;
     w.el.className="w";
+    if (w.tw) w.el.classList.add("tw");
     if (i===S.idx && S.idx<L.wordEnd) w.el.classList.add("current");
     else if (w.status==="done") w.el.classList.add("done");
     else if (w.status==="helped") w.el.classList.add("helped");
@@ -1666,7 +1940,7 @@ function speakText(text, gender){
   speechSynthesis.speak(makeUtterance(text, gender));
 }
 /* 目前單位該用的聲音：對話演練依角色配音，其他模式用目前選的聲音 */
-function voiceOf(sent){ return (S.mode==="dialog" && sent) ? genderFor(sent.spk) : S.voiceGender; }
+function voiceOf(sent){ return (isSent() && sent && sent.spk && S.speakers.length) ? genderFor(sent.spk) : S.voiceGender; }
 btnHear.onclick = ()=>{
   if (isSent()){
     const sent = S.sentences[Math.min(S.shadow.sent, S.sentences.length-1)];
@@ -2041,6 +2315,7 @@ function finishSession(){
   $("encourage").textContent = msg;
   buildStuckCards(range);
   renderFluency();
+  renderTwBox(range);
   $("clipBox").hidden = true;
   if (isSent()) setTimeout(renderClips, 500); // 逐句錄音收尾是非同步的，稍候再列出
   $("btnNext").hidden = isLast;
@@ -2107,8 +2382,9 @@ function collectStuck(range){
   range.forEach(w=>{
     if (w.status!=="helped" && w.status!=="skipped") return;
     const clean = w.display.replace(/[^A-Za-z'’\-]/g,"") || w.display;
-    const it = map.get(w.norm) || {word:clean, count:0, skipped:false};
+    const it = map.get(w.norm) || {word:clean, count:0, skipped:false, tw:false};
     it.count += Math.max(1, w.fails);
+    if (w.tw) it.tw = true;
     if (w.status==="skipped") it.skipped = true;
     map.set(w.norm, it);
   });
@@ -2136,15 +2412,36 @@ function buildStuckCards(range){
     badge.textContent = item.skipped ? "跳過" : `卡關 ${item.count} 次`;
     const chev = document.createElement("span");
     chev.className = "chev"; chev.textContent = "▼";
-    head.append(btn, wd, badge, chev);
+    head.append(btn, wd, badge);
+    const voc = item.tw ? findVocab(item.word) : null;
+    if (item.tw){
+      const b2 = document.createElement("span");
+      b2.className = "badge tw"; b2.textContent = "📚 學測單字";
+      head.appendChild(b2);
+    }
+    head.appendChild(chev);
     const ph = document.createElement("div");
     ph.className = "phrases";
+    const plist = document.createElement("div");
+    if (voc && (voc.use || voc.zh)){
+      const ur = document.createElement("div");
+      ur.className = "use-row";
+      const t = document.createElement("span");
+      t.className = "ptext";
+      t.textContent = "本課用法：" + (voc.use || voc.w) + (voc.zh ? `（${voc.zh}）` : "");
+      const b = document.createElement("button");
+      b.className = "mini"; b.textContent = "🔊";
+      b.onclick = ev=>{ ev.stopPropagation(); speakText(voc.use || voc.w); };
+      ur.append(t, b);
+      ph.appendChild(ur);
+    }
+    ph.appendChild(plist);
     card.append(head, ph);
     card.onclick = ()=>{
       card.classList.toggle("open");
       if (card.classList.contains("open") && !card.dataset.loaded){
         card.dataset.loaded = "1";
-        loadPhrases(item.word, ph);
+        loadPhrases(item.word, plist);
       }
     };
     wrap.appendChild(card);
@@ -2256,7 +2553,8 @@ async function geminiCall(key, prompt, onWait, opts){
     for (let a=0; a<=waits.length; a++){
       const res = await fetch(url, {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({contents:[{parts:[{text:prompt}]}], generationConfig: Object.assign(
+        body: JSON.stringify({contents:[{parts:[{text:prompt}].concat(
+          (opts.images||[]).map(im=>({inline_data:{mime_type:im.mime, data:im.data}})))}], generationConfig: Object.assign(
           {temperature: opts.temperature ?? 0},
           opts.json ? {responseMimeType:"application/json"} : {})})
       });
@@ -2303,6 +2601,10 @@ async function geminiCleanBatch(key, batch, onWait){
 }
 $("levelSize").oninput = e=> $("levelSizeVal").textContent = e.target.value + " 字";
 $("shadowWait").oninput = e=> $("shadowWaitVal").textContent = e.target.value + " 秒";
+$("chunkMax").oninput = e=> $("chunkMaxVal").textContent = e.target.value + " 字";
+$("chunkMax").onchange = ()=>{ if (S.words.length) setLevel(S.level); };
+try{ const cm = localStorage.getItem("readaloud:chunkMax"); if (cm){ $("chunkMax").value = cm; $("chunkMaxVal").textContent = cm + " 字"; } }catch(e){}
+$("chunkMax").addEventListener("change", ()=>{ try{ localStorage.setItem("readaloud:chunkMax", $("chunkMax").value); }catch(e){} });
 $("levelSize").onchange = ()=>{ if (S.rawRows.length) applyRows(); };
 $("tolerance").oninput = e=>{
   const v=parseInt(e.target.value,10);
@@ -2390,6 +2692,177 @@ const DLG_SAMPLE = {
   ]
 };
 let dlgDraft = null;
+/* ===================== 學測單字複習：提示詞 ===================== */
+const GS_LEVELS = {
+  L12: "Level 1-2 (basic words carried over from junior high school)",
+  L34: "Level 3-4 (core GSAT vocabulary)",
+  L56: "Level 5-6 (advanced GSAT vocabulary)",
+  L36: "Level 3-6 (mixed review of core and advanced GSAT vocabulary)"
+};
+function parseWordList(text){
+  const t = String(text||"").trim();
+  if (!t) return [];
+  const parts = /[,，、;；\n]/.test(t) ? t.split(/[,，、;；\n]+/) : t.split(/\s+/);
+  const seen = new Set(), out = [];
+  parts.map(x=>x.trim().replace(/\s+/g," ")).forEach(x=>{
+    if (!/[A-Za-z]/.test(x)) return;
+    const k = x.toLowerCase();
+    if (!seen.has(k)){ seen.add(k); out.push(x); }
+  });
+  return out;
+}
+function buildGsatPrompt(o){
+  const roles = (o.roleA || o.roleB)
+    ? ` named ${o.roleA || "a simple English first name"} and ${o.roleB || "a simple English first name"}`
+    : " with simple, common English first names";
+  return `You are an experienced writer of practice materials for Taiwan's GSAT (學測) English test. Write ORIGINAL content (never copy or closely paraphrase a real exam passage) that a senior high school student will read aloud sentence by sentence, to review vocabulary together with sentence patterns.
+
+Topic: ${o.topic || "choose one everyday or school-life topic for senior high school students in Taiwan that lets most of the target words appear naturally"}
+Vocabulary reference: the CEEC "高中英文參考詞彙表" (six levels of about 1,000 words each).${o.unit ? `\nThe words come from the student's vocabulary book section "${o.unit}". Begin the title with "${o.unit}｜".` : ""}
+${o.words.length
+  ? `Target words (use EVERY one at least once; you may inflect them, e.g. adopt -> adopted): ${(o.shown || o.words).join(", ")}` +
+    ((o.shown || []).some(x=>/\(/.test(x)) ? `\nA part of speech and meaning in parentheses is the sense taught in the student's vocabulary book: use the word in that sense, and give that meaning in "vocab".` : "")
+  : `Choose ${o.count} target words from ${GS_LEVELS[o.level]} that are useful for GSAT reading passages. Avoid proper nouns and very rare words.`}
+${o.pattern
+  ? `Sentence patterns to include (each at least once): ${o.pattern}`
+  : `Include 2-3 sentence patterns commonly seen in GSAT reading passages and Chinese-to-English translation, such as not only ... but also ..., so/such ... that ..., It is ... that ... (cleft), the more ..., the more ..., relative clauses, participle phrases. Use them naturally.`}
+
+${o.format === "dialog"
+  ? `Format: a natural conversation of exactly ${o.turns} turns between two senior high school students in Taiwan${roles}, for example chatting after class or preparing a group report on the topic. Use natural spoken English with contractions, while the discussion gives each target word a meaningful context. Each turn 8-25 words. Speaker labels must be short English names.`
+  : `Format: a GSAT reading-passage style expository text of exactly ${o.turns} sentences in 2-3 paragraphs, formal but clear, about 12-25 words per sentence. Set "para": true on the first sentence of each paragraph after the first one. Leave "speaker" empty.`}
+
+Rules:
+- Put each target word in a sentence whose context makes its meaning clear, and use it with a common collocation or structure (e.g. "have an impact on", "take advantage of", "be committed to").
+- Spread the target words out: at most 2 target words per sentence.
+- Apart from the target words, keep vocabulary mostly within Level 1-4 so the target words stand out.
+- Grammar and usage must be correct and natural. No fillers, stage directions or emojis.
+- "zh": a natural Traditional Chinese translation as used in Taiwan.
+- "targets": the target words exactly as they appear in that sentence (for example "adopted"); an empty array if none.
+
+Also return:
+- "vocab": one entry per target word: {"word": base form, "pos": "n./v./adj./adv./phr.", "zh": the Traditional Chinese meaning used here, "use": the collocation or short phrase from the text, e.g. "adopt a habit"}
+- "patterns": the sentence patterns you used: {"pattern": "not only ... but also ...", "zh": "不僅⋯而且⋯"}
+
+Return only JSON in exactly this shape:
+{"title": "short Traditional Chinese title", "items": [{"speaker": "Amy", "en": "...", "zh": "...", "targets": ["adopted"], "para": false}], "vocab": [{"word": "adopt", "pos": "v.", "zh": "採用；養成", "use": "adopt a habit"}], "patterns": [{"pattern": "...", "zh": "..."}]}`;
+}
+/* 驗證並整理 AI 回傳的學測練習 */
+function validGsat(d, fmt){
+  if (!d || !Array.isArray(d.items)) return null;
+  const items = d.items.filter(t=>t && String(t.en||"").trim()).map(t=>({
+    spk: String(t.speaker||"").trim(),
+    en: String(t.en).trim(),
+    zh: String(t.zh||"").trim() || null,
+    tw: Array.isArray(t.targets) ? t.targets.map(x=>String(x).trim()).filter(Boolean).slice(0,4) : [],
+    para: !!t.para
+  }));
+  if (items.length < 2) return null;
+  let turns;
+  if (fmt === "dialog"){
+    const vd = validDialog({title:d.title, turns: items.map(t=>({speaker:t.spk, en:t.en, zh:t.zh}))});
+    if (!vd) return null;
+    turns = vd.turns.map((t,i)=>Object.assign(t, {tw: items[i].tw}));
+  } else {
+    turns = items.map((t,i)=>({spk:null, en:t.en, zh:t.zh, tw:t.tw, para: i>0 && t.para}));
+  }
+  const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=>v && String(v.word||"").trim()).slice(0,24)
+    .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
+  const pats = (Array.isArray(d.patterns) ? d.patterns : []).filter(x=>x && String(x.pattern||"").trim()).slice(0,6)
+    .map(x=>({p:String(x.pattern).trim(), zh:String(x.zh||"").trim()}));
+  return {title: String(d.title||"學測單字練習").trim(), kind: fmt, turns, vocab, pats};
+}
+/* 檢查使用者指定的單字是否都有被用到（容許詞形變化） */
+function missingWords(words, turns){
+  const toks = turns.map(t=>String(t.en).split(/\s+/).map(normalize).filter(Boolean));
+  return words.filter(w=>{
+    const pat = w.split(/\s+/).map(normalize).filter(Boolean);
+    if (!pat.length) return false;
+    if (pat.length === 1) return !toks.some(n=>seqPositions(n, pat, stemMatch).length);
+    return !toks.some(n=>seqPositions(n, pat.slice(1), (a,b)=>a===b).some(p=>p>0));
+  });
+}
+/* 原創範例：減塑生活（兩位高中生對話） */
+const GSAT_SAMPLE = {
+  title: "從減塑開始的小改變",
+  kind: "dialog",
+  turns: [
+    {spk:"Amy", en:"Did you know our school wants to reduce plastic waste this semester?", zh:"你知道我們學校這學期想減少塑膠垃圾嗎？", tw:["reduce"]},
+    {spk:"Ben", en:"Yeah, I heard. It's not only good for the environment but also saves money.", zh:"有啊，我聽說了。這不只對環境好，還能省錢。", tw:["environment"]},
+    {spk:"Amy", en:"True, but changing a habit isn't easy when plastic bags are so convenient.", zh:"沒錯，可是塑膠袋這麼方便，要改變習慣並不容易。", tw:["habit","convenient"]},
+    {spk:"Ben", en:"That's why the student council is encouraging everyone to bring their own cups.", zh:"所以學生會才鼓勵大家自備杯子。", tw:["encouraging"]},
+    {spk:"Amy", en:"I've already adopted that habit. I carry a steel bottle every day.", zh:"我已經養成這個習慣了，每天都帶不鏽鋼水壺。", tw:["adopted"]},
+    {spk:"Ben", en:"Nice! Small actions like that can have a big impact over time.", zh:"很棒！像這樣的小行動，久了就能帶來很大的影響。", tw:["impact"]},
+    {spk:"Amy", en:"It's the little things that make a real difference, right?", zh:"真正帶來改變的，就是這些小事，對吧？", tw:[]},
+    {spk:"Ben", en:"Exactly. Maybe we should join the campaign and help spread the word.", zh:"完全正確。也許我們應該加入這個活動，一起幫忙宣傳。", tw:["campaign"]}
+  ],
+  vocab: [
+    {w:"reduce", pos:"v.", zh:"減少", use:"reduce plastic waste"},
+    {w:"environment", pos:"n.", zh:"環境", use:"good for the environment"},
+    {w:"habit", pos:"n.", zh:"習慣", use:"change a habit"},
+    {w:"convenient", pos:"adj.", zh:"方便的", use:"be so convenient"},
+    {w:"encourage", pos:"v.", zh:"鼓勵", use:"encourage someone to do something"},
+    {w:"adopt", pos:"v.", zh:"採用；養成（習慣）", use:"adopt a habit"},
+    {w:"impact", pos:"n.", zh:"影響", use:"have a big impact"},
+    {w:"campaign", pos:"n.", zh:"（宣傳）活動", use:"join the campaign"}
+  ],
+  pats: [
+    {p:"not only ... but also ...", zh:"不只⋯還⋯"},
+    {p:"It is ... that ...", zh:"強調句：正是⋯才⋯"}
+  ]
+};
+/* 生成彈窗：依用途切換欄位與說明 */
+const DLG_STEPS = {
+  chat: "指定主題與程度，AI 會寫出<b>貼近真實口語</b>的對話（自然的縮寫、簡短回應、真實情境用語），並附台灣慣用的中文翻譯。需先在「⚙️ 設定」填入 Gemini 金鑰。",
+  gsat: "AI 會寫出<b>原創</b>的學測風格內容，把要複習的單字放進有上下文的句子，並搭配學測常見句型。目標單字會以<b>粗體底線</b>標示，附中文翻譯與「本課用法」。建議貼上單字書某一回的單字，複習範圍最精準。"
+};
+function dlgPurpose(){ return $("dlgPurpose").value; }
+function refreshPurposeUI(){
+  const g = dlgPurpose() === "gsat";
+  const art = g && $("gsFormat").value === "article";
+  $("dlgHead").textContent = g ? "📚 AI 生成學測單字練習" : "💬 AI 生成情境對話";
+  $("dlgSteps").innerHTML = DLG_STEPS[g ? "gsat" : "chat"];
+  $("dlgLevelWrap").hidden = g;
+  ["gsFmtWrap","gsLvWrap","gsWordsWrap","gsCountWrap"].forEach(id=> $(id).hidden = !g);
+  $("roleAWrap").hidden = art;
+  $("roleBWrap").hidden = art;
+  $("dlgLenLab").textContent = g ? "句數" : "對話長度";
+  $("dlgTopic").placeholder = g
+    ? "例：減塑生活、AI 與學習、社群媒體（有放單字時可留空，由 AI 依單字挑主題）"
+    : "例：在早餐店點餐、下課邀同學打球、問路去圖書館";
+  $("dlgTargetLab").textContent = g ? "目標句型（選填）" : "目標句型／單字（選填）";
+  $("dlgTarget").placeholder = g
+    ? "例：not only ... but also ... / It is ... that ...（留空則由 AI 挑選學測常見句型）"
+    : "例：Can I have...? / How much is it? / sandwich, juice";
+  $("btnDlgGen").textContent = "✨ 生成" + (g ? "練習" : "對話");
+  $("btnDlgGen").classList.add("primary");
+  $("btnDlgSave").textContent = g ? "⬇ 下載練習稿" : "⬇ 下載對話稿";
+}
+function resetDlgPreview(){
+  dlgDraft = null;
+  $("dlgPreview").innerHTML = "";
+  ["btnDlgUse","btnDlgSave","btnDlgShare"].forEach(id=> $(id).hidden = true);
+}
+$("dlgPurpose").onchange = ()=>{
+  try{ localStorage.setItem("readaloud:dlgPurpose", dlgPurpose()); }catch(e){}
+  resetDlgPreview(); refreshPurposeUI();
+};
+$("gsFormat").onchange = ()=>{ resetDlgPreview(); refreshPurposeUI(); };
+try{ const v = localStorage.getItem("readaloud:dlgPurpose"); if (v === "gsat" || v === "chat") $("dlgPurpose").value = v; }catch(e){}
+/* 預覽中把目標單字加粗 */
+function appendHighlighted(el, text, surfaces){
+  const list = (surfaces||[]).filter(Boolean).sort((a,b)=>b.length-a.length)
+    .map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  if (!list.length){ el.appendChild(document.createTextNode(text)); return; }
+  const re = new RegExp(`\\b(${list.join("|")})\\b`, "gi");
+  let last = 0, m;
+  while ((m = re.exec(text))){
+    if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const b = document.createElement("b"); b.className = "ptw"; b.textContent = m[0];
+    el.appendChild(b);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+}
 function dlgMsg(text){
   $("dlgPreview").innerHTML = "";
   const d = document.createElement("div");
@@ -2405,9 +2878,12 @@ function renderDlgPreview(d){
   d.turns.forEach(t=>{
     const row = document.createElement("div");
     row.className = "pl";
-    const b = document.createElement("b"); b.textContent = t.spk + "：";
-    row.appendChild(b);
-    row.appendChild(document.createTextNode(t.en));
+    if (t.para) row.style.marginTop = "12px";
+    if (t.spk){
+      const b = document.createElement("b"); b.textContent = t.spk + "：";
+      row.appendChild(b);
+    }
+    appendHighlighted(row, t.en, t.tw);
     if (t.zh){
       const z = document.createElement("div");
       z.className = "pz"; z.textContent = t.zh;
@@ -2415,22 +2891,278 @@ function renderDlgPreview(d){
     }
     box.appendChild(row);
   });
+  if ((d.vocab && d.vocab.length) || (d.pats && d.pats.length)){
+    const pv = document.createElement("div");
+    pv.className = "pv";
+    if (d.missing && d.missing.length){
+      const w = document.createElement("div");
+      w.className = "warn";
+      w.textContent = `⚠️ 這次沒用到：${d.missing.join("、")}。可以按「重新生成」，或直接練習。`;
+      pv.appendChild(w);
+    }
+    (d.vocab||[]).forEach(v=>{
+      const line = document.createElement("div");
+      line.textContent = `📚 ${v.w}${v.pos ? "（"+v.pos+"）" : ""} ${v.zh}${v.use ? "　— " + v.use : ""}`;
+      pv.appendChild(line);
+    });
+    (d.pats||[]).forEach(x=>{
+      const line = document.createElement("div");
+      line.textContent = `🧩 ${x.p}${x.zh ? "（"+x.zh+"）" : ""}`;
+      pv.appendChild(line);
+    });
+    box.appendChild(pv);
+  }
   $("btnDlgUse").hidden = false;
   $("btnDlgSave").hidden = false;
   $("btnDlgShare").hidden = false;
   $("btnDlgGen").textContent = "🔄 重新生成";
   $("btnDlgGen").classList.remove("primary");
 }
+/* ===================== 拍照讀取單字 ===================== */
+const SCAN_PROMPT = `The image shows a page (or part of a page) of an English vocabulary book or word list used by senior high school students in Taiwan.
+Extract the headwords: the entry words or phrases the page is teaching, in the order they appear.
+- Treat a phrase entry (for example "take advantage of") as one item.
+- Do NOT include words that only appear in example sentences, synonym or antonym lists, derived forms listed under an entry, phonetic symbols, or page headers.
+- Copy each headword's spelling exactly as printed.
+- If a part of speech and a Chinese meaning are printed with the entry, return them (Traditional Chinese, as printed); otherwise use empty strings.
+- If a unit or lesson label is visible (for example "Level 3 Unit 12"), return it in "unit"; otherwise an empty string.
+- If there is no vocabulary list in the image, return an empty "words" array.
+Return only JSON: {"unit": "", "words": [{"word": "adopt", "pos": "v.", "zh": "採用；收養"}]}`;
+const SCAN_MAX = 24;                       // 一批最多幾個字（12 句 × 每句最多 2 個）
+/* 批次在讀取時就固定下來：刪改某一批的字，不會讓其他批的字跑位而漏練 */
+const scan = {all: [], batches: [], batch: 0, unit: "", hints: new Map(), note: ""};
+function refreshAll(){ scan.all = [].concat(...scan.batches); }
+function buildBatches(list){
+  const B = Math.max(1, Math.ceil(list.length / SCAN_MAX));
+  const size = Math.ceil(list.length / B);
+  scan.batches = [];
+  for (let i=0; i<list.length; i+=size) scan.batches.push(list.slice(i, i+size));
+  scan.batch = 0;
+  refreshAll();
+}
+/* 照片縮到長邊 1600px 的 JPEG：上傳快、省額度，文字仍清楚 */
+async function prepImage(file){
+  let src;
+  try{ src = await createImageBitmap(file); }
+  catch(e){
+    src = await new Promise((res, rej)=>{
+      const img = new Image();
+      img.onload = ()=> res(img);
+      img.onerror = ()=> rej(new Error("無法讀取這張圖片，請改用 JPG 或 PNG（iPhone 的 HEIC 照片可改用截圖）"));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  const k = Math.min(1, 1600 / Math.max(src.width, src.height));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(src.width * k));
+  cv.height = Math.max(1, Math.round(src.height * k));
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);   // 透明 PNG 補白底
+  g.drawImage(src, 0, 0, cv.width, cv.height);
+  return {mime: "image/jpeg", data: cv.toDataURL("image/jpeg", 0.85).split(",")[1]};
+}
+/* 整理辨識結果：agree(ment) → agree、airplane/plane → airplane */
+function validScan(d){
+  if (!d || !Array.isArray(d.words)) return null;
+  const words = [];
+  d.words.forEach(x=>{
+    const o = (typeof x === "string") ? {word:x} : (x || {});
+    let w = String(o.word||"").replace(/\(.*?\)/g,"").split("/")[0]
+      .replace(/^[\s\d.)、]+/,"").replace(/[\s,;:.]+$/,"").replace(/\s+/g," ").trim();
+    if (!/^[A-Za-z][A-Za-z'’\- .]*$/.test(w)) return;
+    words.push({w, pos:String(o.pos||"").trim(), zh:String(o.zh||"").trim()});
+  });
+  return {unit: String(d.unit||"").trim().slice(0,40), words};
+}
+function dedupeWords(list){
+  const seen = new Set();
+  return list.filter(w=>{ const k = w.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+function scanBatches(){ return Math.max(1, scan.batches.length); }
+/* 句數自動調高到放得下（理想每句 1.5 個字，最多 2 個）；只調高、不調低 */
+function fitTurns(n){
+  const opts = [...$("dlgTurns").options].map(o=>+o.value);
+  const cur = +$("dlgTurns").value, ideal = Math.ceil(n / 1.5);
+  if (cur >= ideal) return false;
+  const pick = opts.find(v=>v>=ideal) || opts[opts.length-1];
+  if (pick === cur) return false;
+  $("dlgTurns").value = String(pick);
+  return true;
+}
+function applyBatch(){
+  scan.batch = Math.min(scan.batch, scanBatches()-1);
+  const list = scan.batches[scan.batch] || [];
+  $("gsWords").value = list.join("\n");
+  const raised = fitTurns(list.length);
+  renderScanInfo(raised);
+  renderWordChips();
+}
+function scanMsg(text){
+  const box = $("scanInfo");
+  box.textContent = text;
+  box.hidden = false;
+}
+function renderScanInfo(raised){
+  const box = $("scanInfo");
+  box.innerHTML = "";
+  $("btnScanClear").hidden = !scan.all.length;
+  if (!scan.all.length){ box.hidden = true; return; }
+  const B = scanBatches();
+  let t = `📷 讀到 ${scan.all.length} 個單字` + (scan.unit ? `（${scan.unit}）` : "");
+  if (B > 1) t += `，一次練不完，分成 ${B} 批：目前第 ${scan.batch+1} 批（${$("gsWords").value.split("\n").filter(Boolean).length} 個）`;
+  t += "。";
+  if (raised) t += `句數已自動調為 ${$("dlgTurns").value} 句。`;
+  box.appendChild(document.createTextNode(t));
+  if (B > 1){
+    const prev = document.createElement("button");
+    prev.type = "button"; prev.className = "mini"; prev.textContent = "◀ 上一批";
+    prev.disabled = scan.batch === 0;
+    prev.onclick = ()=>{ scan.batch--; resetDlgPreview(); applyBatch(); };
+    const next = document.createElement("button");
+    next.type = "button"; next.className = "mini"; next.textContent = "下一批 ▶";
+    next.disabled = scan.batch >= B-1;
+    next.onclick = ()=>{ scan.batch++; resetDlgPreview(); applyBatch(); };
+    box.append(prev, next);
+  }
+  if (scan.note){
+    const w = document.createElement("div");
+    w.className = "warn"; w.textContent = scan.note;
+    box.appendChild(w);
+  }
+  box.hidden = false;
+}
+/* 單字晶片：手機上不好改文字框，點 × 就能刪掉辨識錯的字 */
+function renderWordChips(){
+  const box = $("wordChips");
+  box.innerHTML = "";
+  const list = parseWordList($("gsWords").value);
+  if (!list.length) return;
+  list.forEach(w=>{
+    const c = document.createElement("span");
+    c.className = "wchip";
+    const h = scan.hints.get(w.toLowerCase());
+    c.appendChild(document.createTextNode(w));
+    if (h && h.zh){
+      const z = document.createElement("small"); z.textContent = h.zh;
+      c.appendChild(z);
+    }
+    const x = document.createElement("button");
+    x.type = "button"; x.textContent = "×"; x.title = "移除這個字";
+    x.onclick = ()=>{
+      $("gsWords").value = parseWordList($("gsWords").value).filter(v=>v.toLowerCase()!==w.toLowerCase()).join("\n");
+      syncScanFromTextarea();
+      renderWordChips();
+      renderScanInfo(false);
+    };
+    c.appendChild(x);
+    box.appendChild(c);
+  });
+  const turns = +$("dlgTurns").value, cap = turns * 2;
+  const n = document.createElement("div");
+  n.className = "wcount" + (list.length > cap ? " over" : "");
+  n.textContent = `${list.length} 個單字．目前 ${turns} 句最多放 ${cap} 個` + (list.length > cap ? "，請調高句數或刪掉一些" : "");
+  box.appendChild(n);
+}
+/* 手動修改文字框時，同步回目前這一批 */
+function syncScanFromTextarea(){
+  if (!scan.batches.length) return;
+  scan.batches[scan.batch] = parseWordList($("gsWords").value);
+  refreshAll();
+}
+async function scanImages(files){
+  files = [...files].filter(f=>f && /^image\//.test(f.type || "image/"));
+  if (!files.length) return;
+  const key = $("geminiKey").value.trim();
+  if (!key){ scanMsg("拍照讀取需要 Gemini API 金鑰：請先到「⚙️ 設定」填入（可於 Google AI Studio 免費申請）。"); return; }
+  try{ localStorage.setItem("readaloud:gemini_key", key); }catch(e){}
+  $("btnScan").disabled = true;
+  const found = [];
+  let unit = "", failed = 0, lastErr = "";
+  for (let i=0; i<files.length; i++){
+    scanMsg(`📷 正在讀取第 ${i+1}／${files.length} 張照片…`);
+    try{
+      const img = await prepImage(files[i]);
+      const data = await geminiCall(key, SCAN_PROMPT,
+        sec=> scanMsg(`觸及免費層頻率限制，${sec} 秒後自動重試…（第 ${i+1}／${files.length} 張）`),
+        {json: true, images: [img]});
+      const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
+      const r = validScan(JSON.parse(text.replace(/```json|```/g,"").trim()));
+      if (!r || !r.words.length){ failed++; }
+      else {
+        r.words.forEach(x=>{
+          found.push(x.w);
+          if (x.pos || x.zh) scan.hints.set(x.w.toLowerCase(), {pos:x.pos, zh:x.zh});
+        });
+        if (!unit && r.unit) unit = r.unit;
+      }
+    }catch(err){
+      failed++; lastErr = err.message;
+      if (/今日免費額度/.test(err.message)) break;
+    }
+    if (i < files.length-1) await sleep(2000);   // 張與張之間稍候，避開每分鐘請求上限
+  }
+  $("btnScan").disabled = false;
+  if (!found.length){
+    scanMsg("沒有讀到單字。請確認照片清楚、有拍到單字列表，或改用手動輸入。" + (lastErr ? `（${lastErr}）` : ""));
+    return;
+  }
+  // 接在原有單字後面（同一回拍好幾頁時可以分次拍）
+  const base = scan.all.length ? scan.all : parseWordList($("gsWords").value);
+  buildBatches(dedupeWords(base.concat(found)));
+  if (unit) scan.unit = unit;
+  scan.note = failed ? `有 ${failed} 張照片沒讀到單字，可以重拍那幾張再補上。` : "";
+  resetDlgPreview();
+  applyBatch();
+}
+$("btnScan").onclick = ()=> $("scanInput").click();
+$("scanInput").onchange = e=>{ scanImages(e.target.files); e.target.value = ""; };
+$("btnScanClear").onclick = ()=>{
+  scan.all = []; scan.batches = []; scan.unit = ""; scan.note = ""; scan.hints.clear(); scan.batch = 0;
+  $("gsWords").value = "";
+  renderScanInfo(false); renderWordChips();
+};
+$("gsWords").addEventListener("input", ()=>{ syncScanFromTextarea(); renderWordChips(); });
+$("dlgTurns").addEventListener("change", renderWordChips);
+/* Ctrl+V 貼上截圖、拖曳照片 */
+$("dlgOverlay").addEventListener("paste", e=>{
+  if (dlgPurpose() !== "gsat") return;
+  const files = [...((e.clipboardData && e.clipboardData.items) || [])]
+    .filter(it=>it.kind === "file" && /^image\//.test(it.type)).map(it=>it.getAsFile()).filter(Boolean);
+  if (files.length){ e.preventDefault(); scanImages(files); }
+});
+["dragenter","dragover"].forEach(ev=> $("gsWordsWrap").addEventListener(ev, e=>{
+  e.preventDefault(); $("gsWordsWrap").classList.add("drag");
+}));
+["dragleave","drop"].forEach(ev=> $("gsWordsWrap").addEventListener(ev, e=>{
+  e.preventDefault(); $("gsWordsWrap").classList.remove("drag");
+  if (ev === "drop" && e.dataTransfer) scanImages(e.dataTransfer.files);
+}));
+refreshPurposeUI();
 $("btnDialog").onclick = ()=>{
   $("dlgOverlay").classList.add("show");
   setTimeout(()=>$("dlgTopic").focus(), 50);
 };
 $("btnDlgClose").onclick = ()=> $("dlgOverlay").classList.remove("show");
-$("btnDlgSample").onclick = ()=>{ dlgDraft = DLG_SAMPLE; renderDlgPreview(DLG_SAMPLE); };
+$("btnDlgSample").onclick = ()=>{
+  dlgDraft = dlgPurpose() === "gsat" ? GSAT_SAMPLE : DLG_SAMPLE;
+  renderDlgPreview(dlgDraft);
+};
 $("btnDlgGen").onclick = async ()=>{
   const key = $("geminiKey").value.trim();
   const topic = $("dlgTopic").value.trim();
-  if (!topic){ dlgMsg("請先輸入主題情境，例如「在便利商店買飲料」。"); return; }
+  const gsat = dlgPurpose() === "gsat";
+  if (!topic && !(gsat && parseWordList($("gsWords").value).length)){
+    dlgMsg(gsat ? "請先輸入主題（例如「減塑生活」），或放入要複習的單字，讓 AI 依單字挑主題。" : "請先輸入主題情境，例如「在便利商店買飲料」。");
+    return;
+  }
+  if (gsat){
+    const turns = parseInt($("dlgTurns").value,10);
+    const words = parseWordList($("gsWords").value);
+    if (words.length > turns * 2){
+      dlgMsg(`你貼了 ${words.length} 個單字，以 ${turns} 句來說太多了（每句最多放 2 個）。請把句數調高，或把單字分兩次生成。`);
+      return;
+    }
+  }
   if (!key){ dlgMsg("AI 生成需要 Gemini API 金鑰：請先到「⚙️ 設定」填入（可於 Google AI Studio 免費申請）。也可以先按「📄 範例對話」試用對話演練。"); return; }
   try{ localStorage.setItem("readaloud:gemini_key", key); }catch(e){}
   const opts = {
@@ -2438,15 +3170,33 @@ $("btnDlgGen").onclick = async ()=>{
     roleA: $("dlgRoleA").value.trim(), roleB: $("dlgRoleB").value.trim(),
     target: $("dlgTarget").value.trim()
   };
+  let prompt = buildDialogPrompt(opts), fmt = "dialog", words = [];
+  if (gsat){
+    fmt = $("gsFormat").value;
+    words = parseWordList($("gsWords").value);
+    prompt = buildGsatPrompt({
+      topic, format: fmt, turns: opts.turns, words,
+      shown: words.map(w=>{
+        const h = scan.hints.get(w.toLowerCase());
+        const note = h ? [h.pos, h.zh].filter(Boolean).join(" ") : "";
+        return note ? `${w} (${note})` : w;
+      }),
+      unit: scan.all.length ? scan.unit : "",
+      level: $("gsLevel").value, count: parseInt($("gsCount").value,10),
+      pattern: opts.target, roleA: opts.roleA, roleB: opts.roleB
+    });
+  }
   $("btnDlgGen").disabled = true;
-  dlgMsg("✨ 正在撰寫對話…");
+  dlgMsg(gsat ? "✨ 正在撰寫學測單字練習…" : "✨ 正在撰寫對話…");
   try{
-    const data = await geminiCall(key, buildDialogPrompt(opts),
+    const data = await geminiCall(key, prompt,
       sec=> dlgMsg(`觸及免費層頻率限制，${sec} 秒後自動重試…`),
-      {temperature: 0.9, json: true});
+      {temperature: gsat ? 0.8 : 0.9, json: true});
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-    const d = validDialog(JSON.parse(text.replace(/```json|```/g,"").trim()));
-    if (!d) throw new Error("AI 回傳的對話格式不完整，請再生成一次");
+    const raw = JSON.parse(text.replace(/```json|```/g,"").trim());
+    const d = gsat ? validGsat(raw, fmt) : validDialog(raw);
+    if (!d) throw new Error("AI 回傳的格式不完整，請再生成一次");
+    if (gsat && words.length) d.missing = missingWords(words, d.turns);
     dlgDraft = d;
     renderDlgPreview(d);
   }catch(err){
@@ -2456,20 +3206,45 @@ $("btnDlgGen").onclick = async ()=>{
   }
 };
 $("btnDlgUse").onclick = ()=>{
-  if (!dlgDraft) return;
+  const d = dlgDraft;
+  if (!d) return;
   $("dlgOverlay").classList.remove("show");
-  setSource(dlgDraft.turns.map(t=>({en:t.en, zh:t.zh, spk:t.spk})), "dialog", dlgDraft.title);
-  liveText.textContent = `已載入「${dlgDraft.title}」。選好你要扮演的角色，按「開始練習」！`;
+  const rows = [];
+  d.turns.forEach(t=>{
+    if (t.para) rows.push({en:"", zh:null, spk:null});   // 短文分段
+    rows.push({en:t.en, zh:t.zh, spk:t.spk || null, tw:t.tw || null});
+  });
+  const isGsat = !!(d.vocab && d.vocab.length);
+  setSource(rows, d.kind === "article" ? "gsat" : "dialog", d.title, {vocab: d.vocab || [], pats: d.pats || []});
+  if (isGsat){
+    // 單字複習要每一句都唸到，所以預設影子跟讀（對話演練只會唸到自己角色的一半）
+    setMode("shadow");
+    liveText.textContent = `已載入「${d.title}」。建議先用影子跟讀把每一句練過，再換逐詞挑戰檢查唸得準不準。` +
+      (chunkMax() < 16 ? "（小提醒：到設定把「每段最多幾個字」調到 16～18，句型比較不會被切斷。）" : "");
+  } else {
+    liveText.textContent = `已載入「${d.title}」。選好你要扮演的角色，按「開始練習」！`;
+  }
 };
 /* 下載對話稿：「角色: 台詞」＋下一行中文，可再用「載入 TXT」讀回 */
 $("btnDlgSave").onclick = ()=>{
   if (!dlgDraft) return;
-  const txt = dlgDraft.turns.map(t=> `${t.spk}: ${t.en}` + (t.zh ? `\n（${t.zh}）` : "")).join("\n");
+  const d = dlgDraft, lines = [];
+  d.turns.forEach(t=>{
+    if (t.para) lines.push("");
+    lines.push((t.spk ? `${t.spk}: ` : "") + t.en);
+    if (t.zh) lines.push(`（${t.zh}）`);
+  });
+  if (d.vocab && d.vocab.length){
+    lines.push("");
+    d.vocab.forEach(v=> lines.push(`#單字 ${v.w}｜${v.pos}｜${v.zh}｜${v.use}`));
+  }
+  (d.pats || []).forEach(x=> lines.push(`#句型 ${x.p}｜${x.zh}`));
+  const txt = lines.join("\n");
   const blob = new Blob(["\ufeff" + txt], {type:"text/plain;charset=utf-8"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   const safe = dlgDraft.title.replace(/[\\/:*?"<>|]/g,"").slice(0,20) || "對話";
-  a.download = `對話稿_${safe}_${todayTW()}.txt`;   // 日期 yyyy-MM-dd（Asia/Taipei）
+  a.download = `${(d.vocab && d.vocab.length) ? "學測單字" : "對話稿"}_${safe}_${todayTW()}.txt`;   // 日期 yyyy-MM-dd（Asia/Taipei）
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
 };
@@ -2539,8 +3314,11 @@ async function buildShareLink(){
     tol: +$("tolerance").value,
     ls:  +$("levelSize").value,
     sw:  +$("shadowWait").value,
+    cm:  +$("chunkMax").value,
     mg: ($("mergeSent").checked && !S.isDialog) ? 1 : 0,
-    rows: S.rawRows.map(r=>[r.en, $("hwNoZh").checked ? 0 : (r.zh || 0), r.spk || 0])
+    rows: S.rawRows.map(r=>[r.en, $("hwNoZh").checked ? 0 : (r.zh || 0), r.spk || 0, (r.tw && r.tw.length) ? r.tw : 0]),
+    vb: S.vocab.map(v=>[v.w, v.pos, v.zh, v.use]),
+    pt: S.pats.map(x=>[x.p, x.zh])
   };
   const code = await packHW(p);
   if (seq !== shareSeq) return;                    // 使用者又改了設定，舊結果作廢
@@ -2598,8 +3376,13 @@ async function loadHomeworkFromHash(){
   if (p.tol){ $("tolerance").value = p.tol; $("tolerance").oninput({target:$("tolerance")}); }
   if (p.ls){ $("levelSize").value = p.ls; $("levelSizeVal").textContent = p.ls + " 字"; }
   if (p.sw){ $("shadowWait").value = p.sw; $("shadowWaitVal").textContent = p.sw + " 秒"; }
-  const rows = p.rows.map(r=>({en:String(r[0]||""), zh:r[1] || null, spk:r[2] || null}));
-  setSource(rows, "hw", String(p.t || "英語口說作業"));
+  if (p.cm){ $("chunkMax").value = p.cm; $("chunkMaxVal").textContent = p.cm + " 字"; }
+  const rows = p.rows.map(r=>({en:String(r[0]||""), zh:r[1] || null, spk:r[2] || null, tw:Array.isArray(r[3]) ? r[3] : null}));
+  const extra = {
+    vocab: (p.vb||[]).map(a=>({w:String(a[0]||""), pos:a[1]||"", zh:a[2]||"", use:a[3]||""})).filter(v=>v.w),
+    pats:  (p.pt||[]).map(a=>({p:String(a[0]||""), zh:a[1]||""})).filter(x=>x.p)
+  };
+  setSource(rows, "hw", String(p.t || "英語口說作業"), extra);
   if (p.mg && !S.isDialog){ $("mergeSent").checked = true; applyRows(); }
   if (S.isDialog && p.r && S.speakers.includes(p.r)){ S.myRole = p.r; renderRoleSeg(); }
   S.blind = !!p.b;
