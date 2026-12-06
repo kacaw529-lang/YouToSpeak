@@ -331,6 +331,18 @@ body.rd-quiz.rd-nozh #reader .zh{display:none}
 body.rd-quiz #reader .w.tw{font-weight:inherit;text-decoration:none;color:inherit}
 body.rd-s1 #readerCard{display:none}
 #vocabBox.qhide{display:none !important}
+/* 錯題本 */
+#wbCount{display:inline-block;min-width:1.4em;margin-left:4px;padding:0 6px;border-radius:99px;background:#C9545A;color:#fff;font-size:.72rem;line-height:1.5}
+#wbCount:empty{display:none}
+.wb-range{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.wb-range button{flex:1 1 120px;padding:6px 8px;font-size:.84rem}
+.wb-range button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.wb-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.wb-row .wb-t{flex:1;min-width:0;font-size:.92rem;line-height:1.5}
+.wb-row .wb-t small{display:block;color:var(--ink-soft);font-size:.78rem}
+.wb-empty{color:var(--ink-soft);font-size:.9rem;padding:12px 0}
+.gopts.sent{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:4px 0 10px;font-size:.6em}
+.gopts.sent .gopt{white-space:normal;padding:3px 8px;line-height:1.5}
 /* 作答時用接近考卷的排版：字小一點、不標示跟讀進度 */
 body.rd-quiz #reader{font-size:1.12rem;line-height:1.8;letter-spacing:0}
 body.rd-quiz #reader .w{padding:0 1px;margin:0;background:none !important;box-shadow:none !important;color:inherit !important;font-weight:inherit}
@@ -532,6 +544,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
   .tg-mid,.tarrow{display:none}
   .tools.flow .tgroup:first-child{width:100%}
   .tools.flow .tbtns{flex-wrap:nowrap;gap:6px}
+  .tools.flow .tgroup:first-child .tbtns{display:grid;grid-template-columns:1fr 1fr}
   .tools.flow .tbtns button{flex:1 1 0;min-width:0;padding:7px 6px;font-size:.82rem;white-space:nowrap}
   .tools.flow .tgroup:last-child{width:100%;flex-direction:row;align-items:center;gap:10px}
   .tools.flow .tgroup:last-child .tbtns{flex:1}
@@ -607,6 +620,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
         <button id="btnImport" title="TXT、SRT、XLSX 檔案或貼上逐字稿">📥 匯入教材</button>
         <button id="btnDialog" title="AI 生成生活情境對話，練應對">💬 情境對話</button>
         <button id="btnGsat" title="學測單字、綜合測驗、文意選填、篇章結構、中譯英、英文作文">📚 學測練習</button>
+        <button id="btnWB" title="重做之前答錯、看了答案或跳過的題目">📕 錯題本<span id="wbCount"></span></button>
       </div>
     </div>
     <span class="tarrow" aria-hidden="true">→</span>
@@ -617,7 +631,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
     <span class="tarrow" aria-hidden="true">→</span>
     <div class="tgroup">
       <span class="tstep">③ 派送</span>
-      <div class="tbtns"><button id="btnShare" disabled title="先準備好教材，才能產生作業連結">🔗 派送作業</button></div>
+      <div class="tbtns"><button id="btnShare" disabled title="先準備好教材，才能產生作業連結">🔗 派送作業</button><button id="btnSaveTxt" disabled title="把目前的教材存成 TXT，之後用「匯入教材」讀回">⬇ 存成練習稿</button></div>
     </div>
   </nav>
   <input type="file" id="fileInput" accept=".txt,.srt,.xlsx">
@@ -825,6 +839,19 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <button class="primary" id="btnNext" hidden>下一關 ▶</button>
       <button id="btnAgain">再練本關</button>
       <button id="btnClose">關閉</button>
+    </div>
+  </div>
+</div>
+
+<div id="wbOverlay" class="modal-bg">
+  <div class="modal-card dlg-card">
+    <h2>📕 錯題本</h2>
+    <div class="steps">練完後，答錯、看了答案或跳過的題目會自動收進來。重做時答對就移出錯題本，還是錯的會留著，下次再練。錯題只存在<b>這台電腦的這個瀏覽器</b>。</div>
+    <div class="wb-range" id="wbRange"></div>
+    <div id="wbList"></div>
+    <div class="rc-actions">
+      <button id="btnWbClear" class="danger-ghost">清空錯題本</button>
+      <button id="btnWbClose">關閉</button>
     </div>
   </div>
 </div>
@@ -1725,6 +1752,7 @@ $("btnImpClose").onclick = ()=> $("importOverlay").classList.remove("show");
 /* ===================== 建立閱讀畫面 ===================== */
 /* 共同入口：rows = [{en:英文句, zh:翻譯或null}] */
 function loadRows(rows){
+  S.loadedRows = rows;
   stopSession(true);
   discardRecording();
   S.words=[]; S.blocks=[]; S.idx=0; S.gaps=[]; S.gapBuf=[];
@@ -1755,6 +1783,7 @@ function loadRows(rows){
   hideNotice();
   btnStart.disabled = !SR;
   $("btnShare").disabled = false;
+  $("btnSaveTxt").disabled = false;
   btnReset.disabled = false;
   btnHear.disabled = false;
   btnSkip.disabled = false;
@@ -2032,7 +2061,7 @@ function render(){
       if (g && seg.wi === g.start + g.len - 1){
         if (g.inline){
           const o = document.createElement("span");
-          o.className = "gopts";
+          o.className = "gopts" + (g.sentence ? " sent" : "");
           g.opts.forEach((x,i)=>{
             const e = document.createElement("span");
             e.className = "gopt"; e.textContent = `(${LETTERS[i]}) ${x}`;
@@ -3316,6 +3345,8 @@ function rdSubmit(btn){
   }
   R.used = rdElapsed();
   R.res = R.qs.map((q,i)=> gradeQ(q, R.ans[i]));
+  const wb = wbRecordReading(R);
+  R.wbNote = wb.wrong ? `📕 錯的 ${wb.wrong} 題已收進錯題本` : wb.cleared ? "📕 這篇的錯題都答對了，已移出錯題本" : "";
   stopSession(true);
   rdGo(3);
 }
@@ -3467,7 +3498,7 @@ function renderReadBox(){
     sum.append(document.createTextNode("粗估得分 "));
     add("b", `${Math.round(total*100)/100}／${full}`, null, sum);
     sum.append(document.createTextNode(`・全對 ${okN}／${R.qs.length} 題・用時 ${fmtMS(R.used)}（建議 ${fmtMS(mins*60)}）` +
-      (R.used > mins * 60 ? "　⚠️ 超過建議時間，考試時要加快" : "　👍 時間內完成")));
+      (R.used > mins * 60 ? "　⚠️ 超過建議時間，考試時要加快" : "　👍 時間內完成") + (R.wbNote ? "　" + R.wbNote : "")));
     const types = {};
     R.qs.forEach((q,i)=>{ const k = (q.type === "fill" || q.type === "short") ? RD_TNAME[q.type] : (q.qtype || "其他"); (types[k] = types[k] || {n:0, ok:0}).n++; if (R.res[i].ok) types[k].ok++; });
     const tc = add("div", null, "gtypes");
@@ -3521,6 +3552,183 @@ function saveReadingTxt(d){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=> URL.revokeObjectURL(a.href), 2000);
 }
+/* ===================== 存成練習稿＋錯題本 =====================
+   存成練習稿：目前載入的任何教材都能存成 TXT，用「匯入教材」讀回。
+   錯題本：學測題型練完後，答錯、看了答案或跳過的題目自動收進 localStorage；重做答對就移出。
+   日期一律存 yyyy-MM-dd（Asia/Taipei），讀取時以 normalizeDateTW 寬容解析。 */
+function downloadTxt(lines, name){
+  const blob = new Blob(["﻿" + lines.join("\n")], {type:"text/plain;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=> URL.revokeObjectURL(a.href), 2000);
+}
+function saveCurrentTxt(){
+  if (S.essay){ saveEssayTxt(S.essay); return; }
+  if (S.read){ saveReadingTxt(S.read); return; }
+  if (!S.rawRows.length) return;
+  const lines = [];
+  if (S.qtype) lines.push(`#題型 ${S.qtype}`);
+  S.rawRows.forEach(r=>{
+    const en = String(r.en || "").trim();
+    if (!en){ lines.push(""); return; }
+    lines.push((r.spk ? `${r.spk}: ` : "") + en);
+    if (r.zh) lines.push(`（${r.zh}）`);
+    (r.gaps || []).forEach(gp=> lines.push(`#空格 ${gp.a}｜${(gp.o || []).join("／")}｜${gp.t || ""}｜${gp.y || ""}`));
+    (r.pts || []).forEach(p=> lines.push(`#評分點 ${p.z}｜${p.a.join("／")}｜${p.t || ""}｜${p.y || ""}`));
+    if (r.alt) lines.push(`#另譯 ${r.alt}`);
+  });
+  S.bank.forEach(x=> lines.push(`#選項 ${x}`));
+  if (S.vocab.length){ lines.push(""); S.vocab.forEach(v=> lines.push(`#單字 ${v.w}｜${v.pos || ""}｜${v.zh || ""}｜${v.use || ""}`)); }
+  S.pats.forEach(x=> lines.push(`#句型 ${x.p}｜${x.zh || ""}`));
+  const safe = String(S.title || "練習").replace(/[\\/:*?"<>|]/g,"").slice(0,20) || "練習";
+  downloadTxt(lines, `${S.qtype ? "學測" + QT_NAME[S.qtype] : S.isDialog ? "對話稿" : "練習稿"}_${safe}_${todayTW()}.txt`);   // 日期 yyyy-MM-dd（Asia/Taipei）
+}
+$("btnSaveTxt").onclick = saveCurrentTxt;
+
+const WB_KEY = "readaloud:wrongbook", WB_MAX = 400;
+function wbLoad(){
+  try{ const d = JSON.parse(localStorage.getItem(WB_KEY) || "null"); return Array.isArray(d && d.items) ? d.items.filter(x=> x && x.id) : []; }
+  catch(e){ return []; }
+}
+function wbCountOf(items){ return items.reduce((k,it)=> k + (it.kind === "read" ? (it.qs || []).length : 1), 0); }
+function wbSave(items){
+  items.sort((a,b)=> (normalizeDateTW(b.date) || "").localeCompare(normalizeDateTW(a.date) || ""));
+  try{ localStorage.setItem(WB_KEY, JSON.stringify({v:1, items: items.slice(0, WB_MAX)})); }catch(e){}
+  wbRefreshCount();
+}
+function wbRefreshCount(){ const n = wbCountOf(wbLoad()); $("wbCount").textContent = n ? String(n) : ""; }
+function wbBlockOf(wi){ return S.blocks.findIndex(b=> b.segs.some(x=> x.type === "word" && x.wi === wi)); }
+/* 練完一關：答對的移出，答錯／看答案／跳過的收進（同一題再錯會更新日期並累計次數） */
+function wbRecordGaps(){
+  const L = lv();
+  const gs = S.gaps.filter(g=> g.start >= L.wordStart && g.start < L.wordEnd);
+  if (!gs.length || !S.loadedRows) return {added:0, removed:0};
+  const items = wbLoad(), today = todayTW();
+  let added = 0, removed = 0;
+  gs.forEach(g=>{
+    if (!g.resolved) return;                                  // 還沒作答（中途停止）不算錯
+    const bi = wbBlockOf(g.start), row = S.loadedRows[bi];
+    if (!row) return;
+    const id = (g.trans ? "t:" : "g:") + hashText(String(row.en) + "|" + g.ans);
+    const pos = items.findIndex(x=> x.id === id);
+    if (g.state === "ok"){ if (pos >= 0){ items.splice(pos, 1); removed++; } return; }
+    let entry;
+    const title = pos >= 0 ? items[pos].title : String(S.title).replace(/^📕 錯題複習｜.*$/, "錯題複習");
+    if (g.trans){
+      entry = {id, kind:"trans", qtype:"trans", date: today, title, rows:[{en: row.en, zh: row.zh || null, pts: row.pts, alt: row.alt || ""}]};
+    } else {
+      const spec = (row.gaps || []).find(x=> tokNorms(x.a).join(" ") === g.ansN.join(" ")) || {a: g.ans, t: g.type, y: g.why};
+      let o = spec.o;
+      if (!o || !o.length){
+        if (S.qtype === "struct") o = S.bank.slice();                       // 篇章結構：原本的 5 個選項句
+        else o = shuffled([g.ans].concat(shuffled(S.bank.filter(x=> x !== g.ans)).slice(0, 3)));   // 文意選填：答案＋字庫中另 3 個字
+      }
+      const main = {en: row.en, zh: row.zh || null, gaps:[{a: spec.a, o, t: spec.t || "", y: spec.y || ""}]};
+      let rows = [main];
+      if (S.qtype === "struct"){                                          // 篇章結構要有前後句才能判斷
+        const plain = r=> r && {en: r.en, zh: r.zh || null};
+        const prev = S.loadedRows.slice(0, bi).reverse().find(r=> String(r.en || "").trim());
+        const next = S.loadedRows.slice(bi + 1).find(r=> String(r.en || "").trim());
+        rows = [plain(prev), main, plain(next)].filter(Boolean);
+      }
+      entry = {id, kind:"gap", qtype: S.qtype || "cloze", date: today, title, rows};
+    }
+    entry.miss = ((pos >= 0 && items[pos].miss) || 0) + 1;
+    if (pos >= 0) items.splice(pos, 1);
+    items.unshift(entry); added++;
+  });
+  wbSave(items);
+  return {added, removed};
+}
+function wbReadId(R){ return "r:" + hashText(R.turns.map(t=> t.en).join(" ").slice(0, 400)); }
+function wbRecordReading(R){
+  const items = wbLoad(), id = wbReadId(R);
+  const pos = items.findIndex(x=> x.id === id);
+  const wrong = R.qs.filter((q,i)=> !R.res[i].ok);
+  const miss = (pos >= 0 && items[pos].miss) || 0;
+  if (pos >= 0) items.splice(pos, 1);
+  if (wrong.length) items.unshift({id, kind:"read", qtype: R.rtype, rtype: R.rtype, date: todayTW(), title: String(R.title).replace(/^📕 錯題複習｜/, ""),
+    scanned: !!R.scanned, turns: R.turns.map(t=>({en: t.en, zh: t.zh || null, para: !!t.para})), gloss: R.gloss || [],
+    qs: wrong.map(q=> rdPackQ(q)), miss: miss + 1});
+  wbSave(items);
+  return {wrong: wrong.length, cleared: pos >= 0 && !wrong.length};
+}
+/* 範圍：最近一次練習日／最近 7 天／全部 */
+let wbRange = "last";
+function wbInRange(it, items){
+  const d = normalizeDateTW(it.date);
+  if (wbRange === "all") return true;
+  if (wbRange === "week") return d >= normalizeDateTW(new Date(Date.now() - 6 * 864e5));
+  const last = items.map(x=> normalizeDateTW(x.date)).filter(Boolean).sort().pop();
+  return d === last;
+}
+function renderWB(){
+  const items = wbLoad();
+  const rg = $("wbRange"); rg.innerHTML = "";
+  const last = items.map(x=> normalizeDateTW(x.date)).filter(Boolean).sort().pop() || "";
+  [["last", `最近一次練習${last ? "（" + last.slice(5).replace("-", "/") + "）" : ""}`], ["week","最近 7 天"], ["all","全部"]].forEach(([k, label])=>{
+    const save = wbRange; wbRange = k;
+    const n = wbCountOf(items.filter(it=> wbInRange(it, items)));
+    wbRange = save;
+    const b = document.createElement("button");
+    b.textContent = `${label}・${n} 題`; b.className = wbRange === k ? "on" : "";
+    b.onclick = ()=>{ wbRange = k; renderWB(); };
+    rg.appendChild(b);
+  });
+  const list = $("wbList"); list.innerHTML = "";
+  const sel = items.filter(it=> wbInRange(it, items));
+  if (!sel.length){
+    const e = document.createElement("div"); e.className = "wb-empty";
+    e.textContent = items.length ? "這個範圍沒有錯題，換個範圍看看。" : "目前沒有錯題。練完學測題型後，答錯、看了答案或跳過的題目會自動收進來。";
+    list.appendChild(e); return;
+  }
+  const row = (label, sub, n, fn)=>{
+    const r = document.createElement("div"); r.className = "wb-row";
+    const t = document.createElement("div"); t.className = "wb-t"; t.textContent = label;
+    const sm = document.createElement("small"); sm.textContent = sub; t.appendChild(sm);
+    const b = document.createElement("button"); b.className = "primary"; b.textContent = `▶ 練這 ${n} 題`; b.onclick = fn;
+    r.append(t, b); list.appendChild(r);
+  };
+  ["lex","cloze","fill","struct","trans"].forEach(qt=>{
+    const g = sel.filter(it=> it.kind !== "read" && it.qtype === qt);
+    if (!g.length) return;
+    const ds = g.map(x=> normalizeDateTW(x.date)).sort();
+    const rep = g.filter(x=> (x.miss || 1) > 1).length;
+    row(QT_NAME[qt], `${ds[0] === ds[ds.length-1] ? ds[0] : ds[0] + "～" + ds[ds.length-1]}${rep ? `・其中 ${rep} 題錯了兩次以上` : ""}`, g.length, ()=> wbStart(qt));
+  });
+  sel.filter(it=> it.kind === "read").forEach(it=>{
+    row(`📖 ${RD_NAME[it.rtype] || "閱讀"}：${it.title}`, `${normalizeDateTW(it.date)}・整篇文章，只考錯的題目`, it.qs.length, ()=> wbStartRead(it.id));
+  });
+}
+function wbStart(qt){
+  const items = wbLoad();
+  const sel = items.filter(it=> it.kind !== "read" && it.qtype === qt && wbInRange(it, items));
+  if (!sel.length) return;
+  const rows = [];
+  sel.forEach((it,i)=>{ if (i) rows.push({en:"", zh:null}); it.rows.forEach(r=> rows.push(JSON.parse(JSON.stringify(r)))); });
+  $("wbOverlay").classList.remove("show");
+  setSource(rows, "wb", `📕 錯題複習｜${QT_NAME[qt]}（${sel.length} 題）`, {qtype: qt, bank: []});
+  liveText.textContent = `📕 錯題複習：${sel.length} 題${QT_NAME[qt]}。按「▶ 開始練習」作答，答對的會移出錯題本。`;
+}
+function wbStartRead(id){
+  const it = wbLoad().find(x=> x.id === id);
+  if (!it) return;
+  $("wbOverlay").classList.remove("show");
+  const qs = it.qs.map(rdUnpackQ).filter(Boolean);
+  loadReading({title: "📕 錯題複習｜" + it.title, kind:"reading", rtype: it.rtype, turns: it.turns, qs, gloss: it.gloss || [],
+    scanned: !!it.scanned, aiAns: qs.some(q=> q.src === "ai")});
+}
+$("btnWB").onclick = ()=>{ $("btnWbClear").textContent = "清空錯題本"; renderWB(); $("wbOverlay").classList.add("show"); };
+$("btnWbClose").onclick = ()=> $("wbOverlay").classList.remove("show");
+$("btnWbClear").onclick = ()=>{
+  const b = $("btnWbClear");
+  if (b.textContent !== "再按一次確定清空"){ b.textContent = "再按一次確定清空"; return; }
+  try{ localStorage.removeItem(WB_KEY); }catch(e){}
+  b.textContent = "清空錯題本"; wbRefreshCount(); renderWB();
+};
+wbRefreshCount();
 /* ===================== 練習錄音 ===================== */
 function recSupported(){ return !!(navigator.mediaDevices && window.MediaRecorder); }
 async function startRecording(){
@@ -4123,6 +4331,10 @@ function finishSession(){
   $("encourage").textContent = msg;
   buildStuckCards(range);
   renderGapBox();
+  if (gapsOn() && !$("gapBox").hidden){                 // 錯題本：答對移出、答錯收進
+    const wb = wbRecordGaps();
+    if (wb.added || wb.removed) $("gapSum").textContent += `・📕 ${wb.added ? `收進錯題本 ${wb.added} 題` : ""}${wb.added && wb.removed ? "、" : ""}${wb.removed ? `移出 ${wb.removed} 題` : ""}`;
+  }
   renderFluency();
   renderTwBox(range);
   $("clipBox").hidden = true;
