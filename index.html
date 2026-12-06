@@ -928,14 +928,14 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <div class="full scan-wrap" id="gsWordsWrap" hidden>
         <div class="scan-head">
           <span id="gsWordsLab">要複習的單字（建議用單字書某一回）</span>
-          <button type="button" id="btnScan" class="mini">📷 拍照讀取單字</button>
+          <button type="button" id="btnScan" class="mini">📷 讀取單字表（照片／PDF）</button>
           <button type="button" id="btnScanClear" class="mini" hidden>清除</button>
         </div>
         <textarea id="gsWords" rows="4" placeholder="例：adopt, impact, campaign, convenient, reduce&#10;可用逗號、空白或換行分隔，片語請用逗號分開（例：take advantage of）。&#10;留空則由 AI 依上方級別挑選。"></textarea>
-        <div class="hw-note scan-tip">📷 可一次拍多頁，只讀主單字和書上的中文，例句不列入。電腦上可按 Ctrl+V 貼上截圖或拖曳照片。照片會送到 Google Gemini 辨識。</div>
+        <div class="hw-note scan-tip">📷 可選單字書的照片，或下載的單字表 PDF；一次可選多份（例如一冊 9 課），<b>每份 PDF 算一課、各自分批</b>，不會混在一起。只讀主單字和書上的詞性、中文，例句不列入。電腦上可按 Ctrl+V 貼上截圖或拖曳檔案。內容會送到 Google Gemini 辨識。</div>
         <div id="scanInfo" class="scan-info" hidden></div>
         <div id="wordChips" class="wchips"></div>
-        <input type="file" id="scanInput" accept="image/*" multiple hidden>
+        <input type="file" id="scanInput" accept="image/*,application/pdf,.pdf" multiple hidden>
       </div>
       <div class="full scan-wrap" id="rdScanWrap" hidden>
         <div class="scan-head">
@@ -5899,24 +5899,52 @@ function renderDlgPreview(d){
 const SCAN_PROMPT = `The image shows a page (or part of a page) of an English vocabulary book or word list used by senior high school students in Taiwan.
 Extract the headwords: the entry words or phrases the page is teaching, in the order they appear.
 - Treat a phrase entry (for example "take advantage of") as one item.
+- For a phrase entry whose object goes in the middle (the Chinese meaning shows "⋯⋯" or the entry shows sb/sth there), write "..." in that place: "let down" meaning 讓⋯⋯失望 → "let ... down", "take seriously" → "take ... seriously", "put first" → "put ... first". Keep other phrases as printed ("the rest of", "make sure").
+- For a phrase entry with no part of speech printed, use "phr.".
 - Do NOT include words that only appear in example sentences, synonym or antonym lists, derived forms listed under an entry, phonetic symbols, or page headers.
 - Copy each headword's spelling exactly as printed.
 - If a part of speech and a Chinese meaning are printed with the entry, return them (Traditional Chinese, as printed); otherwise use empty strings.
 - If a unit or lesson label is visible (for example "Level 3 Unit 12"), return it in "unit"; otherwise an empty string.
 - If there is no vocabulary list in the image, return an empty "words" array.
 Return only JSON: {"unit": "", "words": [{"word": "adopt", "pos": "v.", "zh": "採用；收養"}]}`;
+/* PDF 單字表（例如下載的課本單字表）：整份讀，所有頁面的主單字 */
+const PDF_SCAN_PROMPT = SCAN_PROMPT
+  .replace("The image shows a page (or part of a page) of an English vocabulary book or word list", "The PDF is an English vocabulary list (one or more pages, often one textbook lesson) from a vocabulary book, textbook or word-list website")
+  .replace("in the order they appear.", "in the order they appear, from ALL pages. Each row of a word table is one entry; ignore the phonetic, example-sentence and translation columns.")
+  .replace("If there is no vocabulary list in the image", "If there is no vocabulary list in the document")
+  .replace('(for example "Level 3 Unit 12")', '(for example "Level 3 Unit 12" or a code such as "L-H-114-B1-U1")');
+const PDF_MAX_MB = 15;                     // Gemini 單次請求上限約 20 MB，留餘裕
 const SCAN_MAX = 24;                       // 一批最多幾個字（12 句 × 每句最多 2 個）
 /* 批次在讀取時就固定下來：刪改某一批的字，不會讓其他批的字跑位而漏練 */
-const scan = {all: [], batches: [], batch: 0, unit: "", hints: new Map(), note: ""};
+const scan = {all: [], batches: [], units: [], batch: 0, unit: "", hints: new Map(), note: ""};
+function curUnit(){ return scan.units[scan.batch] || scan.unit; }
+/* 「L-H-114-B1-U1」這類代號縮成「B1-U1」；沒有代號時用原文 */
+function prettyUnit(s){
+  const m = String(s || "").match(/B\s*(\d+)\s*[-_ ]?\s*U\s*(\d+)/i);
+  return m ? `B${m[1]}-U${m[2]}` : String(s || "").trim().slice(0, 40);
+}
+/* 把一課的字切成每批不超過 SCAN_MAX 個、平均分配 */
+function splitEven(list){
+  const B = Math.max(1, Math.ceil(list.length / SCAN_MAX)), size = Math.ceil(list.length / B), out = [];
+  for (let i=0; i<list.length; i+=size) out.push(list.slice(i, i+size));
+  return out;
+}
 function refreshAll(){ scan.all = [].concat(...scan.batches); }
 function buildBatches(list){
-  const B = Math.max(1, Math.ceil(list.length / SCAN_MAX));
-  const size = Math.ceil(list.length / B);
-  scan.batches = [];
-  for (let i=0; i<list.length; i+=size) scan.batches.push(list.slice(i, i+size));
+  scan.batches = list.length ? splitEven(list) : [];
+  scan.units = scan.batches.map(()=> "");
   scan.batch = 0;
   refreshAll();
 }
+function readAsBase64(file){
+  return new Promise((res, rej)=>{
+    const r = new FileReader();
+    r.onload = ()=> res(String(r.result).split(",")[1] || "");
+    r.onerror = ()=> rej(new Error("無法讀取這個檔案"));
+    r.readAsDataURL(file);
+  });
+}
+const isPdf = f=> /pdf$/i.test(f.type || "") || /\.pdf$/i.test(f.name || "");
 /* 照片縮到長邊 1600px 的 JPEG：上傳快、省額度，文字仍清楚 */
 async function prepImage(file){
   let src;
@@ -5985,8 +6013,9 @@ function renderScanInfo(raised){
   $("btnScanClear").hidden = !scan.all.length;
   if (!scan.all.length){ box.hidden = true; return; }
   const B = scanBatches();
-  let t = `📷 讀到 ${scan.all.length} 個單字` + (scan.unit ? `（${scan.unit}）` : "");
-  if (B > 1) t += `，一次練不完，分成 ${B} 批：目前第 ${scan.batch+1} 批（${$("gsWords").value.split("\n").filter(Boolean).length} 個）`;
+  const nUnits = new Set(scan.units.filter(Boolean)).size, cu = curUnit();
+  let t = `📷 讀到 ${scan.all.length} 個單字` + (nUnits > 1 ? `（${nUnits} 課）` : cu ? `（${cu}）` : "");
+  if (B > 1) t += `，一次練不完，分成 ${B} 批：目前第 ${scan.batch+1} 批${nUnits > 1 && cu ? `「${cu}」` : ""}（${$("gsWords").value.split("\n").filter(Boolean).length} 個）`;
   t += "。";
   if (raised) t += `句數已自動調為 ${$("dlgTurns").value} 句。`;
   box.appendChild(document.createTextNode(t));
@@ -6053,47 +6082,72 @@ function syncScanFromTextarea(){
   refreshAll();
 }
 async function scanImages(files){
-  files = [...files].filter(f=>f && /^image\//.test(f.type || "image/"));
+  files = [...files].filter(f=> f && (/^image\//.test(f.type || "image/") || isPdf(f)));
   if (!files.length) return;
   const key = $("geminiKey").value.trim();
-  if (!key){ scanMsg("拍照讀取需要 Gemini API 金鑰：請先到「⚙️ 設定」填入（可於 Google AI Studio 免費申請）。"); return; }
+  if (!key){ scanMsg("讀取單字表需要 Gemini API 金鑰：請先到「⚙️ 設定」填入（可於 Google AI Studio 免費申請）。"); return; }
   try{ localStorage.setItem("readaloud:gemini_key", key); }catch(e){}
   $("btnScan").disabled = true;
-  const found = [];
+  const found = [], groups = [];               // 照片：併成同一回；PDF：每份一課
   let unit = "", failed = 0, lastErr = "";
+  const big = files.filter(f=> isPdf(f) && f.size > PDF_MAX_MB * 1048576);
+  files = files.filter(f=> !big.includes(f));
   for (let i=0; i<files.length; i++){
-    scanMsg(`📷 正在讀取第 ${i+1}／${files.length} 張照片…`);
+    const f = files[i], pdf = isPdf(f);
+    scanMsg(`${pdf ? "📄" : "📷"} 正在讀取第 ${i+1}／${files.length} 個檔案${pdf ? `「${f.name}」` : ""}…`);
     try{
-      const img = await prepImage(files[i]);
-      const data = await geminiCall(key, SCAN_PROMPT,
-        sec=> scanMsg(`AI 忙碌中，${sec} 秒後自動重試…（第 ${i+1}／${files.length} 張）`),
-        {json: true, images: [img]});
+      const part = pdf ? {mime: "application/pdf", data: await readAsBase64(f)} : await prepImage(f);
+      const data = await geminiCall(key, pdf ? PDF_SCAN_PROMPT : SCAN_PROMPT,
+        sec=> scanMsg(`AI 忙碌中，${sec} 秒後自動重試…（第 ${i+1}／${files.length} 個）`),
+        {json: true, images: [part]});
       const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
       const r = validScan(JSON.parse(text.replace(/```json|```/g,"").trim()));
       if (!r || !r.words.length){ failed++; }
       else {
-        r.words.forEach(x=>{
-          found.push(x.w);
-          if (x.pos || x.zh) scan.hints.set(x.w.toLowerCase(), {pos:x.pos, zh:x.zh});
-        });
-        if (!unit && r.unit) unit = r.unit;
+        r.words.forEach(x=>{ if (x.pos || x.zh) scan.hints.set(x.w.toLowerCase(), {pos:x.pos, zh:x.zh}); });
+        if (pdf) groups.push({unit: prettyUnit(r.unit) || prettyUnit(baseName(f.name)), words: r.words.map(x=> x.w)});
+        else { r.words.forEach(x=> found.push(x.w)); if (!unit && r.unit) unit = r.unit; }
       }
     }catch(err){
       failed++; lastErr = err.message;
       if (/今日免費額度/.test(err.message)) break;
     }
-    if (i < files.length-1) await sleep(2000);   // 張與張之間稍候，避開每分鐘請求上限
+    if (i < files.length-1) await sleep(2000);   // 檔案之間稍候，避開每分鐘請求上限
   }
   $("btnScan").disabled = false;
-  if (!found.length){
-    scanMsg("沒有讀到單字。請確認照片清楚、有拍到單字列表，或改用手動輸入。" + (lastErr ? `（${lastErr}）` : ""));
+  const notes = [];
+  if (failed) notes.push(`有 ${failed} 個檔案沒讀到單字，可以重選那幾個再補上。`);
+  if (big.length) notes.push(`${big.map(f=> f.name).join("、")} 超過 ${PDF_MAX_MB} MB，沒有讀取；請只匯出單字表那幾頁。`);
+  if (!found.length && !groups.length){
+    scanMsg("沒有讀到單字。請確認檔案清楚、有單字列表，或改用手動輸入。" + (lastErr ? `（${lastErr}）` : "") + (big.length ? notes[notes.length-1] : ""));
     return;
   }
-  // 接在原有單字後面（同一回拍好幾頁時可以分次拍）
-  const base = scan.all.length ? scan.all : parseWordList($("gsWords").value);
-  buildBatches(dedupeWords(base.concat(found)));
-  if (unit) scan.unit = unit;
-  scan.note = failed ? `有 ${failed} 張照片沒讀到單字，可以重拍那幾張再補上。` : "";
+  if (!groups.length){
+    // 只有照片：接在原有單字後面（同一回拍好幾頁時可以分次拍）
+    const base = scan.all.length ? scan.all : parseWordList($("gsWords").value);
+    const keep = scan.units.slice();
+    buildBatches(dedupeWords(base.concat(found)));
+    if (unit) scan.unit = unit;
+    if (keep.some(Boolean) && !unit) scan.units = scan.batches.map((_,i)=> keep[i] || "");
+  } else {
+    // 有 PDF：每份 PDF 一課，接在原有批次後面；同一個字不重複出現
+    if (!scan.batches.length){
+      const typed = parseWordList($("gsWords").value);
+      if (typed.length){ scan.batches = splitEven(typed); scan.units = scan.batches.map(()=> ""); }
+    }
+    const seen = new Set(scan.batches.flat().map(w=> w.toLowerCase()));
+    const fresh = list=> list.filter(w=>{ const k = w.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    if (found.length) groups.push({unit: unit, words: found});
+    const start = scan.batches.length;
+    groups.forEach(g=>{
+      const ws = fresh(g.words);
+      if (!ws.length) return;
+      splitEven(ws).forEach(b=>{ scan.batches.push(b); scan.units.push(g.unit || ""); });
+    });
+    scan.batch = Math.min(start, Math.max(0, scan.batches.length - 1));
+    refreshAll();
+  }
+  scan.note = notes.join("");
   resetDlgPreview();
   applyBatch();
 }
@@ -6102,7 +6156,7 @@ $("btnRdScan").onclick = ()=> $("rdScanInput").click();
 $("rdScanInput").onchange = e=>{ scanReading(e.target.files); e.target.value = ""; };
 $("scanInput").onchange = e=>{ scanImages(e.target.files); e.target.value = ""; };
 $("btnScanClear").onclick = ()=>{
-  scan.all = []; scan.batches = []; scan.unit = ""; scan.note = ""; scan.hints.clear(); scan.batch = 0;
+  scan.all = []; scan.batches = []; scan.units = []; scan.unit = ""; scan.note = ""; scan.hints.clear(); scan.batch = 0;
   $("gsWords").value = "";
   renderScanInfo(false); renderWordChips();
 };
@@ -6172,7 +6226,7 @@ $("btnDlgGen").onclick = async ()=>{
   });
   if (qt){
     words = parseWordList($("gsWords").value);
-    const qo = {topic, words, shown: shownWords(words), unit: scan.all.length ? scan.unit : "",
+    const qo = {topic, words, shown: shownWords(words), unit: scan.all.length ? curUnit() : "",
       level: $("gsLevel").value, turns: opts.turns, gaps: parseInt($("gsGaps").value,10) || 5, pattern: opts.target};
     prompt = qt === "lex" ? buildLexPrompt(qo) : qt === "cloze" ? buildClozePrompt(qo) : qt === "fill" ? buildFillPrompt(qo) : qt === "trans" ? buildTransPrompt(qo)
            : qt === "essay" ? buildEssayPrompt(qo) : (qt === "read" || qt === "mix") ? buildReadPrompt(qo, qt) : buildStructPrompt(qo);
@@ -6186,7 +6240,7 @@ $("btnDlgGen").onclick = async ()=>{
         const note = h ? [h.pos, h.zh].filter(Boolean).join(" ") : "";
         return note ? `${w} (${note})` : w;
       }),
-      unit: scan.all.length ? scan.unit : "",
+      unit: scan.all.length ? curUnit() : "",
       level: $("gsLevel").value, count: parseInt($("gsCount").value,10),
       pattern: opts.target, roleA: opts.roleA, roleB: opts.roleB
     });
