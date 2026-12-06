@@ -4544,7 +4544,7 @@ $("btnPolish").onclick = async ()=>{
       liveText.textContent = `🧹 AI 修飾中… 第 ${bi}/${total} 批（${Math.min(i+B,rows.length)}/${rows.length} 列）`;
       const batch = rows.slice(i, i+B).map(r=>r.en||"");
       const cleaned = await geminiCleanBatch(key, batch, sec=>{
-        liveText.textContent = `🧹 觸及免費層頻率限制，等待 ${sec} 秒後自動重試…（第 ${bi}/${total} 批）`;
+        liveText.textContent = `🧹 AI 忙碌中，等待 ${sec} 秒後自動重試…（第 ${bi}/${total} 批）`;
       });
       if (Array.isArray(cleaned) && cleaned.length === batch.length){
         cleaned.forEach((t,k)=>{ rows[i+k].en = String(t||""); });
@@ -4566,7 +4566,7 @@ const GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-
 let geminiModel = ""; // 本次會話記住可用的模型
 async function geminiCall(key, prompt, onWait, opts){
   opts = opts || {};
-  const models = geminiModel ? [geminiModel] : GEMINI_MODELS;
+  const models = geminiModel ? [geminiModel].concat(GEMINI_MODELS.filter(m=> m !== geminiModel)) : GEMINI_MODELS;
   let lastMsg = "未知錯誤";
   for (const model of models){
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model
@@ -4596,9 +4596,13 @@ async function geminiCall(key, prompt, onWait, opts){
           continue;
         }
         lastMsg = "請求頻率超過免費層限制（429），多次自動重試後仍未成功。請稍等一分鐘再按一次。";
-        break;
+        break;                                                   // 換下一個模型（各模型額度分開計算）
       }
-      if (res.status>=500 && a < waits.length){ await sleep(waits[a]); continue; }
+      if (res.status>=500){
+        if (a < waits.length){ onWait && onWait(Math.round(waits[a]/1000)); await sleep(waits[a]); continue; }
+        lastMsg = `Google 的 AI 伺服器忙碌中（HTTP ${res.status}），換了模型也沒成功。請過幾分鐘再試。`;
+        break;                                                   // 換下一個模型
+      }
       lastMsg = "HTTP " + res.status +
         (res.status===400 ? "（金鑰無效或請求格式錯誤）" :
          res.status===403 ? "（金鑰無權限，請至 Google AI Studio 確認已啟用 Generative Language API）" : "");
@@ -5139,7 +5143,7 @@ async function scanReading(files){
   try{
     const imgs = [];
     for (const f of files) imgs.push(await prepImage(f));
-    const data = await geminiCall(key, RD_SCAN_PROMPT, sec=> dlgMsg(`觸及免費層頻率限制，${sec} 秒後自動重試…`),
+    const data = await geminiCall(key, RD_SCAN_PROMPT, sec=> dlgMsg(`AI 忙碌中，${sec} 秒後自動重試…`),
       {json: true, images: imgs, temperature: 0});
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
     const d = validReading(JSON.parse(text.replace(/```json|```/g,"").trim()), gsType(), true);
@@ -5230,7 +5234,7 @@ function buildLexPrompt(o){
 GSAT vocabulary items are independent sentences with ONE blank and four options of the same part of speech. Recent items (114 GSAT) test context clues inside the sentence, collocations, less familiar meanings or parts of speech of common words (e.g. "produce" as a noun, "grace" as a verb), and look-alike words.
 For this practice, write exactly ${o.gaps} sentences that ALSO read as ONE connected short passage on one topic (a story or an explanation with a beginning, development and ending) in 2-3 paragraphs, so the student can later read the whole passage aloud.
 Rules for every sentence:
-- 12-25 words, with exactly ONE blank.
+- "en": the COMPLETE sentence of 12-25 words WITH THE ANSWER WRITTEN IN (never "___" or any blank mark); the app hides the answer itself.
 - It must be answerable from clues INSIDE THAT SENTENCE alone, exactly like a real GSAT item: never make the answer depend on an earlier sentence.
 - "answer": one word (or a two-word phrasal verb) in the exact form the sentence needs (e.g. "abandoned", "raised").
 - "options": 4 choices including the answer, all the same part of speech and the same form (all past tense, all plural, all -ing ...), of similar CEEC levels. Exactly ONE fits. Make the distractors tempting: look-alike words (adapt/adopt, bond/bound), words of related meaning that do not collocate here, or words that match only half of the clue.
@@ -5241,28 +5245,35 @@ ${o.words.length
   : `Choose the answers from ${GS_LEVELS[o.level]}.`}
 ${QT_JSON_TAIL}
 Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":["the answer as it appears"],"blanks":[{"answer":"...","options":["...","...","...","..."],"type":"文意線索","why":"..."}]}],"vocab":[{"word":"base form","pos":"...","zh":"...","use":"collocation"}],"patterns":[]}
-Every item has exactly one blank. Set "para": true on the first sentence of each new paragraph. List all ${o.gaps} answers in "vocab".`;
+Every item has exactly one entry in "blanks", and its "answer" appears word for word in "en". Set "para": true on the first sentence of each new paragraph. List all ${o.gaps} answers in "vocab".`;
 }
 const POS_NAME = {"n":"名詞","v":"動詞","adj":"形容詞","adv":"副詞"};
 function shuffled(a){ const b = a.slice(); for (let i=b.length-1; i>0; i--){ const j = Math.floor(Math.random()*(i+1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
+const BLANK_MARK = /_{2,}|＿{2,}|\(\s*\)|（\s*）|\[\s*\]/;
 /* 驗證 AI 回傳：答案必須真的出現在句子裡、選項含正解且不重複；不合格的空格直接剔除 */
 function validQt(d, qt, wantGaps){
+  validQt.why = "";
   if (!d || !Array.isArray(d.items)) return null;
   const items = d.items.filter(t=> t && String(t.en||"").trim());
-  if (items.length < 4) return null;
+  if (items.length < 4){ validQt.why = `AI 只回傳 ${items.length} 句`; return null; }
   const bank = [], dropped = [];
   const turns = items.map((t,i)=>{
     const en = String(t.en).trim();
     const row = {spk:null, en, zh: String(t.zh||"").trim() || null, para: i>0 && !!t.para, gaps: [],
       tw: Array.isArray(t.targets) ? t.targets.map(x=>String(x).trim()).filter(Boolean).slice(0,4) : []};
-    const enN = " " + tokNorms(en).join(" ") + " ";
+    let enN = " " + tokNorms(en).join(" ") + " ";
     const why = x=> String(x||"").trim();
     if (qt === "struct"){
       if (t.blank && i > 0 && bank.length < 4){ row.gaps.push({a: en, o: null, t: "篇章", y: why(t.why)}); bank.push(en); }
       return row;
     }
     (Array.isArray(t.blanks) ? t.blanks : []).slice(0,1).forEach(b=>{
-      const a = String((b && b.answer) || "").trim(), aN = tokNorms(a).join(" ");
+      const a = String((b && b.answer) || "").trim();
+      let aN = tokNorms(a).join(" ");
+      if (aN && !enN.includes(" " + aN + " ") && BLANK_MARK.test(row.en)){
+        row.en = row.en.replace(BLANK_MARK, a);                // AI 把空格寫成「___」：填回答案
+        enN = " " + tokNorms(row.en).join(" ") + " ";
+      }
       if (!aN || !enN.includes(" " + aN + " ")){ if (a) dropped.push(a); return; }
       if (qt === "cloze" || qt === "lex"){
         if (qt === "lex" && aN.split(" ").length > 2){ dropped.push(a); return; }
@@ -5291,7 +5302,7 @@ function validQt(d, qt, wantGaps){
     bank.push(ds); distractorZh = String(d.distractor.zh||"").trim();
   }
   const n = turns.reduce((k,r)=> k + r.gaps.length, 0);
-  if (n < 3) return null;
+  if (n < 3){ validQt.why = `AI 出的題目有 ${dropped.length} 題答案對不上句子，只剩 ${n} 題可用`; return null; }
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
   return {title: String(d.title||QT_NAME[qt]).trim(), kind:"article", qtype: qt, turns, vocab, pats: [],
@@ -6049,7 +6060,7 @@ async function scanImages(files){
     try{
       const img = await prepImage(files[i]);
       const data = await geminiCall(key, SCAN_PROMPT,
-        sec=> scanMsg(`觸及免費層頻率限制，${sec} 秒後自動重試…（第 ${i+1}／${files.length} 張）`),
+        sec=> scanMsg(`AI 忙碌中，${sec} 秒後自動重試…（第 ${i+1}／${files.length} 張）`),
         {json: true, images: [img]});
       const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
       const r = validScan(JSON.parse(text.replace(/```json|```/g,"").trim()));
@@ -6178,16 +6189,19 @@ $("btnDlgGen").onclick = async ()=>{
   dlgMsg(qt ? `✨ 正在出題（${QT_NAME[qt]}）…` : gsat ? "✨ 正在撰寫學測單字練習…" : "✨ 正在撰寫對話…");
   try{
     const data = await geminiCall(key, prompt,
-      sec=> dlgMsg(`觸及免費層頻率限制，${sec} 秒後自動重試…`),
+      sec=> dlgMsg(`AI 忙碌中，${sec} 秒後自動重試…`),
       {temperature: qt ? 0.7 : gsat ? 0.8 : 0.9, json: true});
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-    const raw = JSON.parse(text.replace(/```json|```/g,"").trim());
+    let raw;
+    try{ raw = JSON.parse(text.replace(/```json|```/g,"").trim()); }
+    catch(e){ throw new Error(text.trim() ? "AI 回傳的內容不完整（可能太長被截斷），請再生成一次" : "AI 沒有回傳內容，請再生成一次"); }
+    validQt.why = "";
     const d = (qt === "read" || qt === "mix") ? validReading(raw, qt, false)
             : qt === "essay" ? validEssay(raw)
             : qt === "trans" ? validTrans(raw, opts.turns)
             : qt ? validQt(raw, qt, qt === "struct" ? 4 : (parseInt($("gsGaps").value,10) || 5))
             : gsat ? validGsat(raw, fmt) : validDialog(raw);
-    if (!d) throw new Error("AI 回傳的格式不完整，請再生成一次");
+    if (!d) throw new Error("AI 回傳的格式不完整" + (validQt.why ? `（${validQt.why}）` : "") + "，請再生成一次");
     if (gsat && words.length && !((qt === "fill" || qt === "lex") && words.length > d.got)) d.missing = missingWords(words, d.turns);
     dlgDraft = d;
     renderDlgPreview(d);
