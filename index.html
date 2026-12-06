@@ -192,6 +192,16 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 .spk.me{box-shadow:0 0 0 2px var(--hl)}
 .w.partner{background:#EDF2F7;color:#4A6076}
 /* 學測目標單字：粗體＋底線，在任何狀態色上都看得出來 */
+.sent .zh.cover{color:transparent;cursor:pointer;position:relative;user-select:none;max-height:1.9em;overflow:hidden}
+.sent .zh.cover::after{content:"👀 點一下看中文";position:absolute;left:12px;top:2px;color:var(--ink-soft);font-size:.8rem;letter-spacing:.05em}
+.sent .zh.cover:hover::after{color:var(--accent)}
+.w.hw{text-decoration:underline dotted;text-decoration-color:#7C8AA5;text-decoration-thickness:2px;text-underline-offset:5px;cursor:help}
+.hard-pop{position:fixed;z-index:60;max-width:min(320px,calc(100vw - 16px));background:#fff;border:1.5px solid var(--line, #d7dde8);border-radius:12px;box-shadow:0 8px 24px rgba(20,30,60,.18);padding:10px 12px;font-size:.95rem}
+.hard-pop .hp-w{font-weight:700;font-size:1.05rem}
+.hard-pop .hp-pos{color:var(--ink-soft);font-size:.82rem;margin-left:6px}
+.hard-pop .hp-zh{margin:4px 0 8px}
+.hard-pop .hp-acts{display:flex;gap:6px;flex-wrap:wrap}
+.hard-pop .hp-acts button{font-size:.82rem;padding:4px 10px}
 .w.tw{font-weight:700;text-decoration:underline;text-decoration-color:#E0A100;text-decoration-thickness:3px;text-underline-offset:5px}
 #vocabBox{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px}
 #vocabBox .vb-head{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:600;font-size:.98rem;cursor:pointer;user-select:none}
@@ -229,7 +239,11 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 .gblank.shown{color:#9A6B15;font-weight:700}
 .gblank.flash{animation:shake .4s ease;background:#FBDADC}
 .gopts{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle;margin:0 4px;font-size:.58em;line-height:1.5}
-.gopt{border:1px solid var(--line);border-radius:8px;padding:0 7px;background:#fff;white-space:nowrap}
+.gopt{border:1px solid var(--line);border-radius:8px;padding:0 7px;background:#fff;white-space:nowrap;cursor:pointer;transition:border-color .12s,background .12s}
+.gopt:hover{border-color:var(--accent);background:#F3F7FD}
+.gopt:active{transform:translateY(1px)}
+.bank-item{cursor:pointer}
+.bank-item:hover{border-color:var(--accent)}
 .gopt.tried,.bank-item.tried{text-decoration:line-through;color:var(--skip-ink);background:#F1F3F5}
 .gtail{margin-right:4px}
 .gopts.cbank.sent{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:4px 0 10px;font-size:.6em}
@@ -688,6 +702,27 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <div class="hint">學生停止出聲多久後判定本句唸完。低年級開口前常需要較長思考時間，建議 5～6 秒。</div>
     </div>
     <div class="setting">
+      <label for="genModel">AI 出題模型</label>
+      <select id="genModel" style="max-width:100%">
+        <option value="quality" selected>品質優先（3.8 Flash）</option>
+        <option value="lite">速度與額度優先（Flash-Lite）</option>
+      </select>
+      <div class="hint">影響「出題」與「作文 AI 批改」。品質優先：Gemini 3.8 Flash，每天約 20 次，選項比較不會出現兩個都說得通的情形，但較慢；用完會自動改用 Flash-Lite（每天約 500 次）。讀取單字表、拍照匯入、中譯英複判一律用 Flash-Lite，不佔用品質優先的次數。</div>
+    </div>
+    <div class="setting">
+      <label for="batchMax">讀取單字表：每批最多幾個字</label>
+      <input type="number" id="batchMax" min="10" max="40" step="1" value="30" style="width:110px">
+      <div class="hint">一課的字數在上限內，就整課一批一起練（例：一課 25 個字 → 1 批）；超過才平均分成幾批。詞彙複習會依字數自動加長到最多 20 句。</div>
+    </div>
+    <div class="setting">
+      <label>中文翻譯</label>
+      <label style="font-weight:400;display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="zhGuess" checked style="width:18px;height:18px;accent-color:var(--accent)">
+        先遮住，唸完這句或點一下才顯示（先猜再看）
+      </label>
+      <div class="hint">先從英文推敲意思，再用中文確認，比直接看中文記得牢。中譯英的中文是題目，不會遮住；閱讀測驗有自己的步驟，也不受影響。</div>
+    </div>
+    <div class="setting">
       <label>學測題型作答</label>
       <label style="font-weight:400;display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="gapOpts" checked style="width:18px;height:18px;accent-color:var(--accent)">
@@ -974,6 +1009,8 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
           <option value="12">12 句</option>
           <option value="14">14 句</option>
           <option value="16">16 句</option>
+          <option value="18">18 句</option>
+          <option value="20">20 句</option>
         </select>
       </label>
       <label id="roleAWrap">角色 A（選填）<input id="dlgRoleA" placeholder="例：Amy"></label>
@@ -1044,6 +1081,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <label id="hwRoleWrap">學生扮演<select id="hwRole"></select></label>
       <label class="full hw-check"><input type="checkbox" id="hwBlind"> 開啟盲聽／脫稿挑戰</label>
       <label class="full hw-check"><input type="checkbox" id="hwNoZh"> 精簡版：不含中文翻譯（連結縮短約四成，QR Code 較好掃描）</label>
+      <label class="full hw-check"><input type="checkbox" id="hwGuess" checked> 中文翻譯先遮住，唸完或點一下才顯示（先猜再看）</label>
     </div>
     <div class="hw-note">目前的比對彈性、每關字數、停頓秒數與併句設定會一併帶入。</div>
     <textarea id="hwLink" readonly rows="3"></textarea>
@@ -1342,6 +1380,9 @@ function setSource(rows, type, title, extra){
   S.bank  = (extra && extra.bank && extra.bank.length) ? extra.bank.slice() : meta.bank;
   S.essay = (extra && extra.essay) || (meta.essay ? essayFromRows(meta.essay, attachZh(rows), title, S.vocab, S.pats) : null);
   S.read = (extra && extra.read) || (meta.read ? readFromRows(meta.read, attachZh(rows), title, S.vocab) : null);
+  S.hard = (extra && extra.hard && extra.hard.length) ? extra.hard : (meta.hard || []);
+  if (S.essay && !S.essay.hard) S.essay.hard = S.hard;      // 作文範文與造句切換時保留難字表
+  S.zhGuessForce = (extra && extra.zhGuess != null) ? !!extra.zhGuess : null;
   if (S.read) rdInit(S.read);
   renderVocabBox();
   renderEssayBox();
@@ -1425,7 +1466,7 @@ function detectDialogue(rows){
 /* ===================== 學測單字：註記、標記與面板 ===================== */
 /* 讀出下載稿中的「#單字 word｜詞性｜中文｜用法」「#句型 pattern｜中文」註記行 */
 function extractMeta(rows){
-  const vocab=[], pats=[], out=[], bank=[];
+  const vocab=[], pats=[], out=[], bank=[], hard=[];
   let qtype = "", essay = null, drill = null, read = null;
   rows.forEach(r=>{
     const line = String(r.en||"").trim();
@@ -1500,9 +1541,15 @@ function extractMeta(rows){
       if (f[0]) pats.push({p:f[0], zh:f[1]||""});
       return;
     }
+    m = line.match(/^#\s*難字\s*(.+)$/);
+    if (m){
+      const f = m[1].split(/[｜|]/).map(x=>x.trim());
+      if (f[0] && f[2]) hard.push({w:f[0], pos:f[1]||"", zh:f[2]});
+      return;
+    }
     out.push(r);
   });
-  return {rows:out, vocab, pats, qtype, bank, essay, read: (read && read.qs.length) ? read : null};
+  return {rows:out, vocab, pats, qtype, bank, essay, hard, read: (read && read.qs.length) ? read : null};
 }
 /* 一般文本：緊接在英文句後面的中文行，視為該句翻譯 */
 function attachZh(rows){
@@ -1546,6 +1593,109 @@ function seqPositions(norms, pat, eq){
   return pos;
 }
 /* 標記本句的目標單字：AI 回傳的原文形式（精確）＋本課單字表（容許詞形變化） */
+/* ===================== 先猜再看、難字提示 =====================
+   中文翻譯先遮住：唸完這句（指標走過這句）、練完這關或點一下才顯示。
+   難字：出題時 AI 列出「不是目標字、但可能擋路」的字；點一下才看意思，作答時不出現。 */
+function zhGuessOn(){ return S.zhGuessForce != null ? S.zhGuessForce : $("zhGuess").checked; }
+function paintZh(){
+  const on = zhGuessOn() && !S.read, L = lv();
+  let P = S.idx;
+  if (isSent() && S.sentences.length){
+    const ch = S.sentences[Math.min(S.shadow.sent, S.sentences.length-1)];
+    if (ch) P = ch.wordStart;
+  }
+  S.blocks.slice(L.blockStart, L.blockEnd).forEach(b=>{
+    if (!b.zhEl) return;
+    const open = !on || b.lastWi == null || b.lastWi < P || (S.zhOpen && S.zhOpen.has(b));
+    b.zhEl.classList.toggle("cover", !open);
+    b.zhEl.title = open ? "" : "先從英文猜意思，再點一下看中文";
+  });
+}
+function markHard(from, to){
+  if (to <= from || !S.hard || !S.hard.length) return;
+  const norms = [];
+  for (let i=from; i<to; i++) norms.push(S.words[i].norm);
+  S.hard.forEach((h, hi)=>{
+    const pat = tokNorms(h.w);
+    if (!pat.length) return;
+    seqPositions(norms, pat, (a,b)=>a===b).forEach(p=>{
+      for (let k=0; k<pat.length; k++){
+        const w = S.words[from+p+k];
+        if (w && !w.tw && w.hard < 0) w.hard = hi;
+      }
+    });
+  });
+}
+function hardActive(i){
+  const w = S.words[i];
+  if (!w || !(w.hard >= 0) || w.tw || !S.hard[w.hard]) return false;
+  if (gapsOn() && S.gaps.some(g=> !g.resolved)) return false;          // 作答時不給提示
+  if (w.gap >= 0 && !S.gaps[w.gap].trans) return false;                 // 空格答案本身不給
+  return true;
+}
+function hideHardPop(){ const p = document.getElementById("hardPop"); if (p) p.hidden = true; }
+function showHardPop(i){
+  const w = S.words[i], h = S.hard[w.hard];
+  if (!h || !w.el) return;
+  let pop = $("hardPop");
+  if (!pop){
+    pop = document.createElement("div");
+    pop.id = "hardPop"; pop.className = "hard-pop";
+    pop.addEventListener("click", e=> e.stopPropagation());
+    document.body.appendChild(pop);
+  }
+  pop.innerHTML = "";
+  const t = document.createElement("div");
+  const b = document.createElement("span"); b.className = "hp-w"; b.textContent = h.w;
+  const ps = document.createElement("span"); ps.className = "hp-pos"; ps.textContent = h.pos || "";
+  t.append(b, ps);
+  const z = document.createElement("div"); z.className = "hp-zh"; z.textContent = h.zh;
+  const acts = document.createElement("div"); acts.className = "hp-acts";
+  const say = document.createElement("button"); say.type = "button"; say.textContent = "🔊 聽發音";
+  say.onclick = ()=> speakText(h.w);
+  const go = document.createElement("button"); go.type = "button"; go.textContent = "▶ 從這裡開始練";
+  go.onclick = ()=>{ hideHardPop(); jumpTo(i); };
+  acts.append(say, go);
+  pop.append(t, z, acts);
+  pop.hidden = false;
+  const r = w.el.getBoundingClientRect(), pw = pop.offsetWidth || 240, ph = pop.offsetHeight || 110;
+  pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 8)) + "px";
+  // 手機下方有固定的控制列：字在畫面下半部時，小框放在字的上方
+  const below = r.bottom + 6 + ph <= window.innerHeight * 0.62 || r.top - ph - 6 < 8;
+  pop.style.top = (below ? r.bottom + 6 : r.top - ph - 6) + "px";
+  pop.dataset.at = String(Date.now());
+  if (!S.running) speakText(h.w);                 // 練習中麥克風開著，不自動唸（避免被當成學生的聲音）
+}
+document.addEventListener("click", e=>{ if (!(e.target && e.target.classList && e.target.classList.contains("hw"))) hideHardPop(); });
+document.addEventListener("keydown", e=>{ if (e.key === "Escape") hideHardPop(); });
+window.addEventListener("scroll", ()=>{          // 點字時瀏覽器可能順便捲動一下：剛打開的小框不關
+  const p = document.getElementById("hardPop");
+  if (p && !p.hidden && Date.now() - (+p.dataset.at || 0) > 500) hideHardPop();
+}, true);
+try{ const zg = localStorage.getItem("readaloud:zhGuess"); if (zg !== null) $("zhGuess").checked = zg === "1"; }catch(e){}
+$("zhGuess").onchange = ()=>{
+  try{ localStorage.setItem("readaloud:zhGuess", $("zhGuess").checked ? "1" : "0"); }catch(e){}
+  S.zhGuessForce = null;                          // 自己改設定後，以設定為準（不再沿用作業連結的指定）
+  paintZh();
+};
+/* 驗證 AI 給的難字：要真的出現在文中、有中文，且不是目標字、答案或選項 */
+function validHard(list, texts, exclude){
+  const toks = texts.map(t=> tokNorms(t));
+  const ex = (exclude || []).map(x=> tokNorms(x).join(" ")).filter(Boolean);
+  const exSet = new Set(ex), exOne = ex.filter(x=> !x.includes(" "));
+  const out = [], seen = new Set();
+  (Array.isArray(list) ? list : []).forEach(h=>{
+    if (!h || typeof h !== "object") return;
+    const w = String(h.word || h.w || "").trim(), zh = String(h.zh || "").trim(), k = tokNorms(w).join(" ");
+    if (!k || !zh || seen.has(k) || exSet.has(k)) return;
+    if (!k.includes(" ") && exOne.some(e=> stemMatch(k, e) || stemMatch(e, k))) return;
+    const pat = k.split(" ");
+    if (!toks.some(n=> seqPositions(n, pat, (a,b)=>a===b).length)) return;
+    seen.add(k); out.push({w, pos: String(h.pos || "").trim(), zh});
+  });
+  return out.slice(0, 12);
+}
+const HARD_RULE = `"hard": 6-12 words or short phrases from the English text that are NOT target words, NOT answers or options, and NOT in "vocab", but that a weak senior high school student may not know (CEEC Level 5-6, beyond the word list, or a common word used in a less common sense). Copy each "word" exactly as it appears in the text and give "pos" and "zh" (its meaning in THIS text, Traditional Chinese, Taiwan usage). Use an empty array if there are none.`;
 function markTargets(from, to, surfaces){
   if (to <= from) return;
   const norms = [];
@@ -1583,7 +1733,7 @@ function renderVocabBox(){
   head.textContent = `📚 本課學測單字（${S.vocab.length}）`;
   const tip = document.createElement("span");
   tip.style.cssText = "font-family:var(--body);font-weight:400;font-size:.78rem;color:var(--ink-soft)";
-  tip.textContent = "點單字聽本課用法；課文中粗體底線的就是目標單字";
+  tip.textContent = "點單字聽本課用法；課文中粗體底線的就是目標單字" + ((S.hard || []).length ? "；虛線的是難字，點一下看意思" : "");
   const chev = document.createElement("span");
   chev.className = "chev"; chev.textContent = "▼";
   head.append(tip, chev);
@@ -1755,7 +1905,7 @@ function loadRows(rows){
   S.loadedRows = rows;
   stopSession(true);
   discardRecording();
-  S.words=[]; S.blocks=[]; S.idx=0; S.gaps=[]; S.gapBuf=[];
+  S.words=[]; S.blocks=[]; S.idx=0; S.gaps=[]; S.gapBuf=[]; S.zhOpen = new Set(); hideHardPop();
   S.levels=[]; S.level=0; S.stars={};   // 先重置關卡，render 才不會沿用上一篇的範圍
   $("levelBar").hidden = true;
   rows.forEach(row=>{
@@ -1765,13 +1915,14 @@ function loadRows(rows){
       const norm = normalize(tok);
       if (norm){
         segs.push({type:"word", wi:S.words.length});
-        S.words.push({display:tok, norm, status:"pending", attempts:0, fails:0, gotHelp:false, el:null, gap:-1});
+        S.words.push({display:tok, norm, status:"pending", attempts:0, fails:0, gotHelp:false, el:null, gap:-1, hard:-1});
       } else {
         segs.push({type:"deco", text:tok}); // 純標點或符號，僅顯示
       }
     });
-    S.blocks.push({segs, zh:row.zh||null, spk:row.spk||null, role:row.role||""});
+    S.blocks.push({segs, zh:row.zh||null, spk:row.spk||null, role:row.role||"", lastWi: S.words.length > first ? S.words.length - 1 : null});
     markTargets(first, S.words.length, row.tw);
+    markHard(first, S.words.length);
     markGaps(first, S.words.length, row.gaps);
     if (row.pts && row.pts.length) markTrans(first, S.words.length, row);
   });
@@ -1841,6 +1992,7 @@ function setLevel(i){
   }
   resetGaps(L.wordStart, L.wordEnd);
   $("gapFb").hidden = true;
+  S.zhOpen = new Set(); hideHardPop();
   S.idx = L.wordStart; S.lastFail="";
   clearShadowTimer();
   S.shadow = {sent:0, phase:"idle", attempts:0, timer:null};
@@ -2054,7 +2206,7 @@ function render(){
       sp.className="w";
       sp.textContent=w.display;
       sp.title="點一下從這個詞開始練";
-      sp.onclick=()=>jumpTo(seg.wi);
+      sp.onclick=()=>{ if (hardActive(seg.wi)) showHardPop(seg.wi); else jumpTo(seg.wi); };
       w.el=sp;
       en.appendChild(sp);
       en.appendChild(document.createTextNode(" "));
@@ -2065,6 +2217,8 @@ function render(){
           g.opts.forEach((x,i)=>{
             const e = document.createElement("span");
             e.className = "gopt"; e.textContent = `(${LETTERS[i]}) ${x}`;
+            e.title = "點一下選這個答案";
+            e.onclick = ev=>{ ev.stopPropagation(); tapOption(g, i); };
             o.appendChild(e); g.optEls.push(e);
           });
           g.optsEl = o; en.appendChild(o);
@@ -2077,10 +2231,13 @@ function render(){
       }
     });
     if (block.segs.length) div.appendChild(en);
+    block.zhEl = null;
     if (block.zh && !transG){
       const zh=document.createElement("div");
       zh.className="zh";
       zh.textContent=block.zh;
+      zh.onclick = ()=>{ if (zh.classList.contains("cover")){ S.zhOpen.add(block); paintZh(); } };
+      block.zhEl = zh;
       div.appendChild(zh);
       const gids = [...new Set(block.segs.filter(x=>x.type==="word").map(x=>S.words[x.wi].gap).filter(x=>x>=0))];
       if (gids.length) S.blockGapZh.push({zhEl: zh, gaps: gids});
@@ -2107,6 +2264,7 @@ function paint(){
     if (!w || !w.el) continue;
     w.el.className="w";
     if (w.tw) w.el.classList.add("tw");
+    else if (hardActive(i)){ w.el.classList.add("hw"); w.el.title = "難字：點一下看意思、聽發音"; }
     if (w.gap >= 0){
       if (maskedWord(i)) w.el.classList.add("gaph");
       else if (!S.gaps[w.gap].trans || w.kp) w.el.classList.add("gapans");   // 中譯英只標評分點
@@ -2120,6 +2278,7 @@ function paint(){
     else if (chunk && i>=chunk.wordStart && i<chunk.wordEnd) w.el.classList.add("chunkw");
   }
   paintGaps();
+  paintZh();
   refreshTransBar();
   const cur=S.words[S.idx], ag = atGap();
   const scrollEl = ag ? ((ag.trans && ag.el) ? (ag.el.closest("div.sent") || ag.el) : ag.el) : (cur && cur.el);
@@ -2422,7 +2581,7 @@ function feedGap(g, toks){
     return toks.length - Math.min(leftover, toks.length);
   }
   S.gapBuf = [];
-  if (r.d === "unclear"){ gapSay(`沒聽清楚第 (${g.num}) 題的答案。請直接說出英文答案（不用說代號）。`); return toks.length; }
+  if (r.d === "unclear"){ gapSay(`沒聽清楚第 (${g.num}) 題的答案。請直接說出英文答案（不用說代號），或點一下選項。`); return toks.length; }
   if (r.d === "ambiguous"){ gapSay(`第 (${g.num}) 題聽起來像好幾個選項，請說清楚一點。`); return toks.length; }
   gapFail(g, r);
   return toks.length;
@@ -2437,6 +2596,47 @@ function gapPass(g){
   gapSay(`${helped ? "🟡" : "✅"} (${g.num}) ${g.ans}` + (g.why ? `：${g.why}` : ""), helped ? "hint" : "ok");
   paint(); updateHud();
 }
+/* ---------- 點選作答：選項可以直接點（篇章結構以點選為主；不方便出聲時也能只作答） ---------- */
+function tapTarget(){               // 頁首字庫被點時，填進哪一格：目前這一格 → 後面第一個未答 → 本關第一個未答
+  const L = lv(), cur = atGap();
+  if (cur) return cur;
+  const open = S.gaps.filter(g=> !g.trans && !g.resolved && g.start >= L.wordStart && g.start < L.wordEnd);
+  return open.find(g=> g.start >= S.idx) || open[0] || null;
+}
+function tapOption(g, i){
+  if (!g || g.trans || g.resolved || !gapsOn() || !gapUsesOptions(g)) return;
+  const L = lv();
+  if (g.start < L.wordStart || g.start >= L.wordEnd) return;
+  const list = g.inline ? g.opts : S.bank;
+  if (list[i] == null) return;
+  if (!g.inline && S.gaps.some(x=> x !== g && !x.inline && x.resolved && x.ansIdx === i)){
+    gapSay(`(${LETTERS[i]}) 已經用在別的空格了，每個選項只用一次。`, "hint");
+    return;
+  }
+  if (S.idx !== g.start){                       // 跳到這一格（前面沒唸的字不算錯）
+    S.idx = g.start; S.lastFail = "";
+  }
+  S.gapBuf = []; S.tapUsed = true;
+  if (i === g.ansIdx){
+    gapPass(g);
+    const short = g.ansN.length <= 4;
+    if (short){ if (S.running) demonstrate(g.ans); else speakText(g.ans); }   // 點對了唸給他聽，順便記發音
+    if (!S.running){                            // 沒在朗讀：直接移到下一個未答的空格（字庫會跟著出現在旁邊）
+      const nx = S.gaps.find(x=> !x.trans && !x.resolved && x.start >= g.start && x.start >= L.wordStart && x.start < L.wordEnd)
+              || S.gaps.find(x=> !x.trans && !x.resolved && x.start >= L.wordStart && x.start < L.wordEnd);
+      if (nx){ S.idx = nx.start; paint(); updateHud(); }
+    }
+  } else {
+    gapFail(g, {pickIdx: i, pick: list[i]});
+  }
+  maybeFinishTap();
+}
+function maybeFinishTap(){          // 沒開麥克風、本關空格全部答完 → 直接看結果（錯題照常收進錯題本）
+  if (S.running) return;
+  const L = lv();
+  const lvGaps = S.gaps.filter(g=> g.start >= L.wordStart && g.start < L.wordEnd);
+  if (lvGaps.length && lvGaps.every(g=> g.resolved)) setTimeout(()=>{ if (!S.running && gapsOn()) finishSession(); }, 900);
+}
 function hintText(g){
   return g.ans.split(/\s+/).map(w=>{ const c = w.replace(/[^A-Za-z']/g,""); return c ? c[0] + "＿".repeat(Math.min(c.length-1, 9)) : ""; }).join(" ");
 }
@@ -2449,7 +2649,7 @@ function gapFail(g, r){
     g.shown = true;
     paint();
     demonstrate(g.ans);
-    gapSay(`正確答案是「${g.ans}」。請把它說出來，再繼續往下唸。`, "bad");
+    gapSay(`正確答案是「${g.ans}」。請把它說出來${gapUsesOptions(g) ? "（或點選它）" : ""}，再繼續往下。`, "bad");
     return;
   }
   g.hint = true;
@@ -2473,7 +2673,7 @@ function gapSkip(g){
 function blankText(g){
   if (g.shown) return g.ans;
   if (g.hint && !gapUsesOptions(g)) return hintText(g);
-  if (g.sentence) return `(${g.num}) 說出你選的句子`;
+  if (g.sentence) return `(${g.num}) 點選下面的句子（也可以唸出來）`;
   return "    ";
 }
 function renderBank(){
@@ -2491,6 +2691,8 @@ function renderBank(){
     const it = document.createElement("span");
     it.className = "bank-item";
     it.textContent = `(${LETTERS[i]}) ${o}`;
+    it.title = "點一下：填進目前這一格";
+    it.onclick = ()=> tapOption(tapTarget(), i);
     list.appendChild(it);
     S.bankEls.push(it);
   });
@@ -2539,6 +2741,8 @@ function paintGaps(){
       const e = document.createElement("span");
       e.className = "gopt" + (used ? " used" : "") + (cur.tried.has(i) ? " tried" : "");
       e.textContent = `(${LETTERS[i]}) ${o}`;
+      e.title = "點一下選這個答案";
+      e.onclick = ev=>{ ev.stopPropagation(); tapOption(cur, i); };
       S.curBankEl.appendChild(e);
     });
   }
@@ -2951,11 +3155,11 @@ function essayFromRows(meta, rows, title, vocab, pats){
 }
 function loadEssay(E, step){
   if (step === "drill" && E.drills.length){
-    setSource(draftRows({turns: E.drills}), "gsat", E.title + "｜句型造句", {qtype:"trans", vocab:E.vocab, pats:E.pats, essay:E});
+    setSource(draftRows({turns: E.drills}), "gsat", E.title + "｜句型造句", {qtype:"trans", vocab:E.vocab, pats:E.pats, essay:E, hard:E.hard});
     E.step = "drill";
     liveText.textContent = "② 句型造句：看中文，用指定的句型說出英文（也可以打字）。這些句型寫作文時可以直接用。";
   } else {
-    setSource(draftRows({turns: E.turns}), "gsat", E.title, {vocab:E.vocab, pats:E.pats, essay:E});
+    setSource(draftRows({turns: E.turns}), "gsat", E.title, {vocab:E.vocab, pats:E.pats, essay:E, hard:E.hard});
     E.step = "model";
     setMode("shadow");
     liveText.textContent = "① 範文跟讀：每句前面的標籤是它在段落裡的角色，跟讀時留意每段怎麼開頭、怎麼收尾。";
@@ -3049,8 +3253,12 @@ function esChanged(){
 function esStore(fb){
   try{
     const prev = JSON.parse(localStorage.getItem(esKey()) || "null") || {};
-    localStorage.setItem(esKey(), JSON.stringify({task: $("esTask").value.trim(), text: $("esText").value,
-      date: todayTW(), fb: fb !== undefined ? fb : (prev.fb || null)}));   // 日期 yyyy-MM-dd（Asia/Taipei）
+    const text = $("esText").value;
+    if (!text && !prev.text && fb === undefined) return;                 // 沒寫任何字：不存空草稿
+    // 只有內容或批改真的變了才更新日期（只是打開又關閉，保留原本的日期）
+    const date = (fb !== undefined || prev.text !== text) ? todayTW() : (normalizeDateTW(prev.date) || todayTW());
+    localStorage.setItem(esKey(), JSON.stringify({task: $("esTask").value.trim(), text,
+      date, fb: fb !== undefined ? fb : (prev.fb || null)}));   // 日期 yyyy-MM-dd（Asia/Taipei）
   }catch(e){}
 }
 function openEssayDraft(){
@@ -3170,7 +3378,7 @@ async function esJudge(){
   say("🤖 AI 依學測評分方式（內容、組織、文法句構、字彙拼字）批改中…");
   try{
     const data = await geminiCall(key, buildEssayJudgePrompt($("esTask").value.trim(), text, n),
-      sec=> say(`AI 忙碌中，${sec} 秒後自動重試…`), {temperature: 0.2, json: true});
+      sec=> say(`AI 忙碌中，${sec} 秒後自動重試…`), {temperature: 0.2, json: true, tier: "gen"});
     const raw = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
     const fb = cleanEsFb(JSON.parse(raw.replace(/```json|```/g,"").trim()));
     renderEsFb(fb, todayTW());
@@ -3226,6 +3434,7 @@ function saveEssayTxt(d){
   });
   (d.pats || []).forEach(x=> lines.push(`#句型 ${x.p}｜${x.zh || ""}`));
   (d.vocab || []).forEach(v=> lines.push(`#單字 ${v.w}｜${v.pos}｜${v.zh}｜${v.use}`));
+  (d.hard || []).forEach(h=> lines.push(`#難字 ${h.w}｜${h.pos || ""}｜${h.zh}`));
   const blob = new Blob(["﻿" + lines.join("\n")], {type:"text/plain;charset=utf-8"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -3582,6 +3791,7 @@ function saveCurrentTxt(){
   S.bank.forEach(x=> lines.push(`#選項 ${x}`));
   if (S.vocab.length){ lines.push(""); S.vocab.forEach(v=> lines.push(`#單字 ${v.w}｜${v.pos || ""}｜${v.zh || ""}｜${v.use || ""}`)); }
   S.pats.forEach(x=> lines.push(`#句型 ${x.p}｜${x.zh || ""}`));
+  (S.hard || []).forEach(h=> lines.push(`#難字 ${h.w}｜${h.pos || ""}｜${h.zh}`));
   const safe = String(S.title || "練習").replace(/[\\/:*?"<>|]/g,"").slice(0,20) || "練習";
   downloadTxt(lines, `${S.qtype ? "學測" + QT_NAME[S.qtype] : S.isDialog ? "對話稿" : "練習稿"}_${safe}_${todayTW()}.txt`);   // 日期 yyyy-MM-dd（Asia/Taipei）
 }
@@ -4306,13 +4516,19 @@ function finishSession(){
   stopSession(true);
   progressFill.style.width="100%";
   const L = lv();
+  S.blocks.slice(L.blockStart, L.blockEnd).forEach(b=> S.zhOpen.add(b));   // 練完這關：中文全部打開
+  paintZh();
   // 對話演練只統計「我」的台詞；對方台詞由系統說，不列入
   const range = S.words.slice(L.wordStart, L.wordEnd).filter(w=>w.status!=="partner");
   const ok   = range.filter(w=>w.status==="done").length;
   const help = range.filter(w=>w.status==="helped").length;
   const skip = range.filter(w=>w.status==="skipped").length;
   $("rOk").textContent=ok; $("rHelp").textContent=help; $("rSkip").textContent=skip;
-  const pct = Math.round(ok/Math.max(1,range.length)*100);
+  let pct = Math.round(ok/Math.max(1,range.length)*100);
+  const lvGaps = S.gaps.filter(g=> g.start >= L.wordStart && g.start < L.wordEnd);
+  const readN = range.filter(w=> w.gap < 0 && (w.status === "done" || w.status === "helped")).length;
+  const tapOnly = gapsOn() && lvGaps.length > 0 && readN === 0;      // 只點選作答、沒有朗讀
+  if (tapOnly) pct = Math.round(lvGaps.filter(g=> g.state === "ok").length / lvGaps.length * 100);
   S.stars[S.level] = pct;
   saveProgress();
   renderLevelBar();
@@ -4322,8 +4538,8 @@ function finishSession(){
   $("resultTitle").textContent = (isLast && allDone) ? "🏆 全篇完成！" : "🎉 練習完成！";
   $("resultSub").textContent =
     (multi ? `第 ${S.level+1} 關／共 ${S.levels.length} 關 ・ ` : "") +
-    `本關 ${range.length} 個詞，一次唸對率 ${pct}%`;
-  let msg = encourageMsg(ok+help, range.length, pct);
+    (tapOnly ? `本關 ${lvGaps.length} 題，一次答對率 ${pct}%（點選作答，未計朗讀）` : `本關 ${range.length} 個詞，一次唸對率 ${pct}%`);
+  let msg = tapOnly ? tapMsg(lvGaps.filter(g=> g.state === "ok").length, lvGaps.length) : encourageMsg(ok+help, range.length, pct);
   if (isLast && allDone){
     const total = S.words.length;
     msg = `🏆 太了不起了！你把整篇 ${total} 個詞、共 ${S.levels.length} 關全部完成！` + msg;
@@ -4389,6 +4605,11 @@ function renderClips(){
     list.appendChild(row);
   });
   $("clipBox").hidden = false;
+}
+function tapMsg(ok, n){
+  const wrong = n - ok;
+  if (!wrong) return `${n} 題全部一次答對！切到「🗣 影子跟讀」把全文唸一遍，答案和句子會記得更牢。🌟`;
+  return `${n} 題中一次答對 ${ok} 題。錯的 ${wrong} 題已收進「📕 錯題本」，明天先重做；現在切到「🗣 影子跟讀」把全文唸一遍，看看答案放在句子裡的樣子。`;
 }
 function encourageMsg(spoken, total, pct){
   if (pct >= 90) return `太厲害了！你完整開口唸出了 ${spoken} 個英文單字，幾乎全部一次過關。這樣的表現連老師都要拍手！🌟`;
@@ -4565,7 +4786,10 @@ function sleep(ms){ return new Promise(r=>setTimeout(r, ms)); }
 /* 依免費額度由多到少排列（2026-12 查核：3.5／3.1 Flash-Lite 每天約 500 次；3.8 Flash、2.5 系列每天約 20 次）。
    每個模型的每日額度分開計算：一個用完會自動換下一個。2.0 Flash 已於 2026-06-01 停用。 */
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
-let geminiModel = ""; // 本次會話記住可用的模型
+let geminiModel = ""; // 本次會話記住可用的模型（一般用途）
+/* 出題與作文批改：品質優先時先用 3.8 Flash（每天約 20 次），用完或忙碌自動改用 Flash-Lite */
+const GEMINI_QUALITY = ["gemini-3.8-flash"];
+function genQuality(){ const el = document.getElementById("genModel"); return !el || el.value !== "lite"; }
 /* 額度以美西時間的日期計算（每天美西午夜重置＝台灣下午 4 點，夏令時間下午 3 點） */
 function pacificDay(d){ return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(d || new Date()); }
 const QUOTA_KEY = "readaloud:quotaOut";
@@ -4574,7 +4798,9 @@ function markQuotaOut(model){ const m = quotaOut(); if (!m.includes(model)) m.pu
 async function geminiCall(key, prompt, onWait, opts){
   opts = opts || {};
   const out = quotaOut();
-  const models = (geminiModel ? [geminiModel].concat(GEMINI_MODELS.filter(m=> m !== geminiModel)) : GEMINI_MODELS).filter(m=> !out.includes(m));
+  const gen = opts.tier === "gen" && genQuality();
+  const models = (gen ? GEMINI_QUALITY.concat(GEMINI_MODELS.filter(m=> !GEMINI_QUALITY.includes(m)))   // 出題：每次依品質順序（不沿用一般用途記住的模型）
+    : geminiModel ? [geminiModel].concat(GEMINI_MODELS.filter(m=> m !== geminiModel)) : GEMINI_MODELS).filter(m=> !out.includes(m));
   if (!models.length) throw new Error("今天所有模型的免費額度都用完了（每天台灣時間下午 4 點重置，夏令時間下午 3 點）。");
   let dailyOut = 0;
   let lastMsg = "未知錯誤";
@@ -4590,7 +4816,12 @@ async function geminiCall(key, prompt, onWait, opts){
           /^gemini-3/.test(model) ? {} : {temperature: opts.temperature ?? 0},   // Gemini 3 官方建議維持預設溫度
           opts.json ? {responseMimeType:"application/json"} : {})})
       });
-      if (res.ok){ geminiModel = model; return res.json(); }
+      if (res.ok){
+        if (!gen) geminiModel = model;
+        const data = await res.json();
+        try{ Object.defineProperty(data, "_model", {value: model, enumerable: false, configurable: true}); }catch(e){}
+        return data;
+      }
       let body=""; try{ body = await res.text(); }catch(e){}
       if (res.status===404){ lastMsg = "模型 "+model+" 不可用"; break; } // 換下一個模型
       if (res.status===429){
@@ -4785,9 +5016,10 @@ Rules:
 Also return:
 - "vocab": one entry per target word: {"word": base form, "pos": "n./v./adj./adv./phr.", "zh": the Traditional Chinese meaning used here, "use": the collocation or short phrase from the text, e.g. "adopt a habit"}
 - "patterns": the sentence patterns you used: {"pattern": "not only ... but also ...", "zh": "不僅⋯而且⋯"}
+- ${HARD_RULE}
 
 Return only JSON in exactly this shape:
-{"title": "short Traditional Chinese title", "items": [{"speaker": "Amy", "en": "...", "zh": "...", "targets": ["adopted"], "para": false}], "vocab": [{"word": "adopt", "pos": "v.", "zh": "採用；養成", "use": "adopt a habit"}], "patterns": [{"pattern": "...", "zh": "..."}]}`;
+{"title": "short Traditional Chinese title", "items": [{"speaker": "Amy", "en": "...", "zh": "...", "targets": ["adopted"], "para": false}], "vocab": [{"word": "adopt", "pos": "v.", "zh": "採用；養成", "use": "adopt a habit"}], "patterns": [{"pattern": "...", "zh": "..."}], "hard": [{"word": "...", "pos": "...", "zh": "..."}]}`;
 }
 /* 驗證並整理 AI 回傳的學測練習 */
 function validGsat(d, fmt){
@@ -4812,7 +5044,8 @@ function validGsat(d, fmt){
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
   const pats = (Array.isArray(d.patterns) ? d.patterns : []).filter(x=>x && String(x.pattern||"").trim()).slice(0,6)
     .map(x=>({p:String(x.pattern).trim(), zh:String(x.zh||"").trim()}));
-  return {title: String(d.title||"學測單字練習").trim(), kind: fmt, turns, vocab, pats};
+  const hard = validHard(d.hard, turns.map(t=> t.en), vocab.map(v=> v.w).concat(...turns.map(t=> t.tw || [])));
+  return {title: String(d.title||"學測單字練習").trim(), kind: fmt, turns, vocab, pats, hard};
 }
 /* 檢查使用者指定的單字是否都有被用到（容許詞形變化） */
 function missingWords(words, turns){
@@ -4836,6 +5069,7 @@ const QT_JSON_TAIL = `
 - "zh": a natural Traditional Chinese translation (Taiwan usage) of each sentence.
 - "why": ONE short sentence in Traditional Chinese for a senior high student, naming the clue in the context that points to the answer.
 - If target words were given, also list them in "targets" (as they appear) and in "vocab": {"word","pos","zh","use"}.
+- ${HARD_RULE}
 Return only JSON.`;
 function buildClozePrompt(o){
   return qtHeader(o, "綜合測驗 (cloze test)") + `
@@ -4856,7 +5090,7 @@ For each blank:
 - "options": 4 choices including the answer, all the same part of speech or grammatical form, as in real GSAT items. Exactly ONE option may be correct in this context: check every distractor and make sure it is clearly wrong here in grammar or meaning.
 - "type": one of 文法, 搭配, 轉折, 片語, 句型, 詞彙.
 ${QT_JSON_TAIL}
-Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":[],"blanks":[{"answer":"...","options":["...","...","...","..."],"type":"轉折","why":"..."}]}],"vocab":[],"patterns":[]}
+Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":[],"blanks":[{"answer":"...","options":["...","...","...","..."],"type":"轉折","why":"..."}]}],"vocab":[],"patterns":[],"hard":[{"word":"...","pos":"...","zh":"..."}]}
 Set "para": true on the first sentence of the second paragraph.`;
 }
 function buildFillPrompt(o){
@@ -4872,7 +5106,7 @@ Rules, exactly as in the real GSAT:
 - All answers are different. Each answer fits exactly ONE blank: check that no answer could also fit another blank naturally.
 For each blank: "answer" (exact word in the sentence), "pos" (n./v./adj./adv.), "why". "en" is always the COMPLETE sentence with the answer written in (never "___" or any blank mark); the app hides the answer itself.
 ${QT_JSON_TAIL}
-Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":[],"blanks":[{"answer":"...","pos":"adj.","why":"..."}]}],"vocab":[],"patterns":[]}
+Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":[],"blanks":[{"answer":"...","pos":"adj.","why":"..."}]}],"vocab":[],"patterns":[],"hard":[{"word":"...","pos":"...","zh":"..."}]}
 Set "para": true on the first sentence of each new paragraph.`;
 }
 function buildStructPrompt(o){
@@ -4885,7 +5119,7 @@ Remove exactly 4 sentences as blanks, as in the real GSAT:
 - Mark each removed sentence with "blank": true and give "why" naming the clue words before and after it. Its "en" is the full removed sentence itself (never "___" or empty); the app hides it.
 Also write ONE distractor sentence: on the same topic, in the same style and using some of the same key words so that it looks possible at first, but it must NOT fit any of the 4 blanks (check each blank: it must break the coherence).
 ${QT_JSON_TAIL}
-Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"blank":false,"why":"","targets":[]}],"distractor":{"en":"...","zh":"..."},"vocab":[],"patterns":[]}
+Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"blank":false,"why":"","targets":[]}],"distractor":{"en":"...","zh":"..."},"vocab":[],"patterns":[],"hard":[{"word":"...","pos":"...","zh":"..."}]}
 Set "para": true on the first sentence of each new paragraph.`;
 }
 /* 中譯英：仿學測每次 2 句、同一主題相連；評分點仿大考中心閱卷方式（每點列出可接受說法） */
@@ -4895,7 +5129,9 @@ function buildTransPrompt(o){
 
 Topic: ${o.topic || "choose a topic typical of recent GSAT translation items, which often follow current events and social trends (elections and temples, typhoons, creativity and technology, English listening and speaking activities at school, health, environment), and fits the target words if any"}
 Vocabulary: keep the English within the CEEC "高中英文參考詞彙表" ${GS_LEVELS[o.level]}; real GSAT items stay within Levels 1-4.${o.unit ? `\nThe target words come from the student's vocabulary book section "${o.unit}". Begin the title with "${o.unit}｜".` : ""}
-${o.words.length ? `Target words: use each of these in at least one reference translation, in a natural way: ${(o.shown||o.words).join(", ")}` : ""}
+${o.words.length ? (o.words.length > o.turns
+  ? `Target words: choose ${o.turns} of these (the ones most useful for GSAT writing) and use ONE in each reference translation, in a natural way; do not force more target words into a sentence: ${(o.shown||o.words).join(", ")}`
+  : `Target words: use each of these in at least one reference translation, in a natural way: ${(o.shown||o.words).join(", ")}`) : ""}
 ${o.pattern ? `Sentence patterns the student wants to practice (use each at least once): ${o.pattern}` : ""}
 
 Write exactly ${o.turns} Chinese sentences as ${pairs} pairs. As in the real GSAT, the two sentences of a pair are on the same small topic and read as a short connected passage.
@@ -4912,7 +5148,8 @@ For each sentence give:
   - "why": one short tip in Traditional Chinese (Taiwan usage) for the student, e.g. "instead of 是介系詞，後面的動詞要加 -ing".
 - "targets": the target words used in "en", as they appear.
 Also list the target words in "vocab": {"word","pos","zh","use"}.
-Return only JSON: {"title":"short Traditional Chinese title","items":[{"zh":"...","en":"...","alt":"...","pattern":"...","targets":[],"points":[{"zh":"...","en":["...","..."],"type":"句型","why":"..."}]}],"vocab":[]}`;
+Also return ${HARD_RULE.replace('"hard":', '"hard" (from the reference translations in "en"):')}
+Return only JSON: {"title":"short Traditional Chinese title","items":[{"zh":"...","en":"...","alt":"...","pattern":"...","targets":[],"points":[{"zh":"...","en":["...","..."],"type":"句型","why":"..."}]}],"vocab":[],"hard":[{"word":"...","pos":"...","zh":"..."}]}`;
 }
 /* 英文作文：學測式題目＋兩段範文（每句標段落角色與句首）＋好用句型＋句型造句（中譯英格式） */
 /* 學測作文近年題型：看圖寫作（115 寵物、描述現象＋原因影響）、引導式（113 機器人小幫手，附三張圖的文字說明）、
@@ -4945,7 +5182,8 @@ ${o.pattern ? `Sentence patterns the student wants to practice (use each in the 
 3. "patterns": 5 useful patterns used in the model essay that the student can reuse in many GSAT essays: {"p": the pattern with "..." for the open slot, e.g. "It is a good idea to ...", "zh": meaning in Traditional Chinese}.
 4. "drills": 5 sentence-making drills, one per pattern, in GSAT 中譯英 format: a NEW Chinese sentence about a senior high student's own life (not copied from the essay) that should be translated with that pattern. Each has "zh", "en" (a reference translation using the pattern, 8-18 words), "alt" (another correct translation), "pattern", and "points": 3-5 scoring points {"zh": Chinese chunk copied from "zh", "en": 1-4 acceptable English renderings with the FIRST one appearing word for word in "en", "type": 詞彙, 句型 or 文法, "why": one short tip in Traditional Chinese}. One point must be the pattern itself, with type 句型 (write "..." between split parts, e.g. "not ... at all").
 5. "vocab": the target words used, {"word","pos","zh","use"}.
-Return only JSON: {"title":"short Traditional Chinese title","task":"...","paragraphs":[{"sentences":[{"en":"...","zh":"...","role":"主題句","starter":"...","targets":[]}]}],"patterns":[{"p":"...","zh":"..."}],"drills":[{"zh":"...","en":"...","alt":"...","pattern":"...","points":[{"zh":"...","en":["..."],"type":"句型","why":"..."}]}],"vocab":[]}`;
+6. ${HARD_RULE.replace('"hard":', '"hard" (from the model essay only):')}
+Return only JSON: {"title":"short Traditional Chinese title","task":"...","paragraphs":[{"sentences":[{"en":"...","zh":"...","role":"主題句","starter":"...","targets":[]}]}],"patterns":[{"p":"...","zh":"..."}],"drills":[{"zh":"...","en":"...","alt":"...","pattern":"...","points":[{"zh":"...","en":["..."],"type":"句型","why":"..."}]}],"vocab":[],"hard":[{"word":"...","pos":"...","zh":"..."}]}`;
 }
 /* 驗證：至少兩段、每段兩句以上；句首必須真的是該句開頭（否則取前三個字）；造句題沿用中譯英的評分點驗證 */
 function validEssay(d){
@@ -4976,7 +5214,8 @@ function validEssay(d){
   const dr = dd.length ? validTrans({items: dd}, dd.length, 1) : null;
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
-  return {title: String(d.title || "英文作文").trim(), kind: "essay", task, turns, pats,
+  const hard = validHard(d.hard, turns.map(t=> t.en), vocab.map(v=> v.w).concat(...turns.map(t=> t.tw)));
+  return {title: String(d.title || "英文作文").trim(), kind: "essay", task, turns, pats, hard,
     drills: dr ? dr.turns.map(t=> Object.assign(t, {para: false})) : [], drillsWant: Math.min(dd.length, 5) || 5, vocab, step: "model"};
 }
 function renderEssayPreview(d){
@@ -5242,7 +5481,8 @@ function validTrans(d, want, minItems){
   if (turns.length < (minItems || 2)){ genWhy = `可用的題目只有 ${turns.length} 題（評分點對不上參考譯文）`; return null; }
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
-  return {title: String(d.title || "中譯英練習").trim(), kind: "article", qtype: "trans", turns, vocab, pats: pats.slice(0, 8),
+  const hard = validHard(d.hard, turns.map(t=> t.en), vocab.map(v=> v.w).concat(...turns.map(t=> t.tw)));
+  return {title: String(d.title || "中譯英練習").trim(), kind: "article", qtype: "trans", turns, vocab, pats: pats.slice(0, 8), hard,
     bank: [], dropped, distractor: "", distractorZh: "", want: want, got: turns.length};
 }
 const CLOZE_TYPES = ["文法","搭配","轉折","片語","句型","詞彙"];
@@ -5263,7 +5503,7 @@ ${o.words.length
   ? `Use these words as the answers (choose ${o.gaps} of them if there are more; if fewer, add words of the same level). Inflect them as the sentence needs: ${(o.shown||o.words).join(", ")}`
   : `Choose the answers from ${GS_LEVELS[o.level]}.`}
 ${QT_JSON_TAIL}
-Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":["the answer as it appears"],"blanks":[{"answer":"...","options":["...","...","...","..."],"type":"文意線索","why":"..."}]}],"vocab":[{"word":"base form","pos":"...","zh":"...","use":"collocation"}],"patterns":[]}
+Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":["the answer as it appears"],"blanks":[{"answer":"...","options":["...","...","...","..."],"type":"文意線索","why":"..."}]}],"vocab":[{"word":"base form","pos":"...","zh":"...","use":"collocation"}],"patterns":[],"hard":[{"word":"...","pos":"...","zh":"..."}]}
 Every item has exactly one entry in "blanks", and its "answer" appears word for word in "en". Set "para": true on the first sentence of each new paragraph. List all ${o.gaps} answers in "vocab".`;
 }
 const POS_NAME = {"n":"名詞","v":"動詞","adj":"形容詞","adv":"副詞"};
@@ -5349,7 +5589,9 @@ function validQt(d, qt, wantGaps){
   }
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
-  return {title: String(d.title||QT_NAME[qt]).trim(), kind:"article", qtype: qt, turns, vocab, pats: [],
+  const hard = validHard(d.hard, turns.map(t=> t.en), vocab.map(v=> v.w).concat(...turns.map(t=> t.tw),
+    ...turns.map(t=> t.gaps.flatMap(g=> [g.a].concat(g.o || [])).filter(x=> String(x).split(/\s+/).length <= 4)), bank));
+  return {title: String(d.title||QT_NAME[qt]).trim(), kind:"article", qtype: qt, turns, vocab, pats: [], hard,
     bank: (qt === "cloze" || qt === "lex") ? [] : shuffled(bank), dropped, distractor: qt === "struct" ? bank[bank.length-1] : "",
     distractorZh, want: wantGaps, got: n};
 }
@@ -5723,13 +5965,13 @@ const GSAT_SAMPLE = {
 const DLG_STEPS = {
   chat: "指定主題與程度，AI 會寫出<b>貼近真實口語</b>的對話（自然的縮寫、簡短回應、真實情境用語），並附台灣慣用的中文翻譯。需先在「⚙️ 設定」填入 Gemini 金鑰。",
   lex: "AI 出<b>學測詞彙題</b>：每句一個空格、4 個同詞性選項，考文意線索、搭配詞、一字多義和形近字。每一句單獨就能作答（和考試一樣），十句連起來又是一篇有情節的短文。可以放單字書同一回的 10 個字當答案。",
-  cloze: "AI 寫一篇<b>原創</b>的學測綜合測驗短文，每格 4 個選項，考文法、搭配詞、轉折語和片語。練習時唸到空格要<b>說出答案</b>，答完會說明為什麼。",
+  cloze: "AI 寫一篇<b>原創</b>的學測綜合測驗短文，每格 4 個選項，考文法、搭配詞、轉折語和片語。練習時唸到空格<b>說出答案或點選項</b>，答完會說明為什麼。",
   fill: "AI 寫一篇<b>原創</b>的學測文意選填短文，空格共用一組字庫、每字只用一次，要靠詞性和上下文判斷。可以放單字書的單字當答案。",
   read: "AI 寫一篇<b>原創</b>的學測閱讀文章（約 250～320 字）和 4 題選擇題，涵蓋主旨、細節、推論、指涉。也可以<b>拍照匯入</b>模考卷或參考書的真實閱讀題。練習時：先看題目 → 計時閱讀作答 → 對答案看證據句 → 跟讀全文。",
   mix: "AI 寫一篇<b>原創</b>的學測混合題（分類、比較型文章），4 小題：單選、多選、表格填充（要變化字形）、簡答。也可以<b>拍照匯入</b>真實題目。填充和簡答用打字作答，照學測方式給部分分數。",
   essay: "AI 出一題<b>學測式作文題目</b>，附兩段範文（每句標出主題句、理由、結論等角色）、5 個好用句型和造句練習。依序練：① 範文跟讀 → ② 句型造句 → ③ 打草稿（可用說的，AI 依學測評分方式批改）。",
   trans: "AI 出<b>原創</b>的學測中譯英題，每 2 句同一主題（和學測一樣），用上你的單字和學測常考句型，並列出閱卷<b>評分點</b>與可接受的說法。練習時看中文、說出英文，說完按「✔ 說完了」；也可以打字作答，會檢查拼字。",
-  struct: "AI 寫一篇<b>原創</b>的學測篇章結構短文，抽掉 4 句，給 5 個選項句（1 句是干擾）。唸到空格時說出你選的整句，練段落邏輯。",
+  struct: "AI 寫一篇<b>原創</b>的學測篇章結構短文，抽掉 4 句，給 5 個選項句（1 句是干擾）。到了空格<b>點選你要放回去的句子</b>（也可以唸出整句），練段落邏輯。",
   gsat: "AI 寫出<b>原創</b>的學測風格句子，把要複習的單字放進上下文，並搭配常見句型。目標單字以<b>粗體底線</b>標示，附翻譯與「本課用法」。"
 };
 function dlgPurpose(){ return $("dlgPurpose").value; }
@@ -5789,6 +6031,7 @@ function applyTypeDefaults(setTurns){
 $("gsType").onchange = ()=>{
   try{ localStorage.setItem("readaloud:gsType", gsType()); }catch(e){}
   applyTypeDefaults(true); resetDlgPreview(); refreshPurposeUI(); renderWordChips();
+  if (gsType() === "vocab") fitTurns(parseWordList($("gsWords").value).length);   // 先讀單字再選題型時，句數也要夠
 };
 try{ const v = localStorage.getItem("readaloud:gsType"); if (v && QT_DEFAULTS[v]) $("gsType").value = v; }catch(e){}
 applyTypeDefaults(false);
@@ -5952,7 +6195,8 @@ const PDF_SCAN_PROMPT = SCAN_PROMPT
   .replace("If there is no vocabulary list in the image", "If there is no vocabulary list in the document")
   .replace('(for example "Level 3 Unit 12")', '(for example "Level 3 Unit 12" or a code such as "L-H-114-B1-U1")');
 const PDF_MAX_MB = 15;                     // Gemini 單次請求上限約 20 MB，留餘裕
-const SCAN_MAX = 24;                       // 一批最多幾個字（12 句 × 每句最多 2 個）
+/* 一批最多幾個字（設定可改，預設 30：一課的字一次練完；詞彙複習最多 20 句 × 每句 2 個） */
+function scanMax(){ const v = parseInt($("batchMax").value, 10); return Math.min(40, Math.max(10, isNaN(v) ? 30 : v)); }
 /* 批次在讀取時就固定下來：刪改某一批的字，不會讓其他批的字跑位而漏練 */
 const scan = {all: [], batches: [], units: [], batch: 0, unit: "", hints: new Map(), note: ""};
 function curUnit(){ return scan.units[scan.batch] || scan.unit; }
@@ -5961,9 +6205,9 @@ function prettyUnit(s){
   const m = String(s || "").match(/B\s*(\d+)\s*[-_ ]?\s*U\s*(\d+)/i);
   return m ? `B${m[1]}-U${m[2]}` : String(s || "").trim().slice(0, 40);
 }
-/* 把一課的字切成每批不超過 SCAN_MAX 個、平均分配 */
+/* 把一課的字切成每批不超過上限、平均分配 */
 function splitEven(list){
-  const B = Math.max(1, Math.ceil(list.length / SCAN_MAX)), size = Math.ceil(list.length / B), out = [];
+  const B = Math.max(1, Math.ceil(list.length / scanMax())), size = Math.ceil(list.length / B), out = [];
   for (let i=0; i<list.length; i+=size) out.push(list.slice(i, i+size));
   return out;
 }
@@ -6023,6 +6267,31 @@ function dedupeWords(list){
 }
 function scanBatches(){ return Math.max(1, scan.batches.length); }
 /* 句數自動調高到放得下（理想每句 1.5 個字，最多 2 個）；只調高、不調低 */
+/* 改了每批上限：依課別重新分批（同一課的批次先合回去再切） */
+function rebatch(){
+  if (!scan.batches.length) return;
+  const groups = [];
+  scan.batches.forEach((b,i)=>{
+    const u = scan.units[i] || "";
+    const last = groups[groups.length-1];
+    if (last && last.u === u) last.w.push(...b); else groups.push({u, w: b.slice()});
+  });
+  const curWord = (scan.batches[scan.batch] || [])[0];
+  scan.batches = []; scan.units = [];
+  groups.forEach(g=> splitEven(g.w).forEach(b=>{ scan.batches.push(b); scan.units.push(g.u); }));
+  const k = scan.batches.findIndex(b=> b.includes(curWord));
+  scan.batch = k >= 0 ? k : 0;
+  refreshAll();
+  applyBatch();
+}
+try{ const bm = localStorage.getItem("readaloud:batchMax"); if (bm) $("batchMax").value = bm; }catch(e){}
+try{ const gm = localStorage.getItem("readaloud:genModel"); if (gm === "lite" || gm === "quality") $("genModel").value = gm; }catch(e){}
+$("genModel").onchange = ()=>{ try{ localStorage.setItem("readaloud:genModel", $("genModel").value); }catch(e){} };
+$("batchMax").onchange = ()=>{
+  $("batchMax").value = String(scanMax());
+  try{ localStorage.setItem("readaloud:batchMax", $("batchMax").value); }catch(e){}
+  rebatch();
+};
 function fitTurns(n){
   const opts = [...$("dlgTurns").options].map(o=>+o.value);
   const cur = +$("dlgTurns").value, ideal = Math.ceil(n / 1.5);
@@ -6241,8 +6510,9 @@ $("btnDlgGen").onclick = async ()=>{
     return;
   }
   if (gsat && gsType() === "vocab"){
-    const turns = parseInt($("dlgTurns").value,10);
+    let turns = parseInt($("dlgTurns").value,10);
     const words = parseWordList($("gsWords").value);
+    if (words.length > turns * 2 && fitTurns(words.length)) turns = +$("dlgTurns").value;   // 自動加長句數
     if (words.length > turns * 2){
       dlgMsg(`你貼了 ${words.length} 個單字，以 ${turns} 句來說太多了（每句最多放 2 個）。請把句數調高，或把單字分兩次生成。`);
       return;
@@ -6285,11 +6555,12 @@ $("btnDlgGen").onclick = async ()=>{
   }
   $("btnDlgGen").disabled = true;
   genRaw = "";
-  dlgMsg(qt ? `✨ 正在出題（${QT_NAME[qt]}）…` : gsat ? "✨ 正在撰寫學測單字練習…" : "✨ 正在撰寫對話…");
+  dlgMsg((qt ? `✨ 正在出題（${QT_NAME[qt]}）…` : gsat ? "✨ 正在撰寫學測單字練習…" : "✨ 正在撰寫對話…")
+    + (genQuality() && !quotaOut().includes(GEMINI_QUALITY[0]) ? "品質優先模式，約需 10～40 秒。" : ""));
   try{
     const data = await geminiCall(key, prompt,
       sec=> dlgMsg(`AI 忙碌中，${sec} 秒後自動重試…`),
-      {temperature: qt ? 0.7 : gsat ? 0.8 : 0.9, json: true});
+      {temperature: qt ? 0.7 : gsat ? 0.8 : 0.9, json: true, tier: "gen"});
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
     genRaw = text;
     let raw;
@@ -6302,9 +6573,16 @@ $("btnDlgGen").onclick = async ()=>{
             : qt ? validQt(raw, qt, qt === "struct" ? 4 : (parseInt($("gsGaps").value,10) || 5))
             : gsat ? validGsat(raw, fmt) : validDialog(raw);
     if (!d) throw new Error("AI 回傳的格式不完整" + (genWhy ? `（${genWhy}）` : "") + "，請再生成一次");
-    if (gsat && words.length && !((qt === "fill" || qt === "lex") && words.length > d.got)) d.missing = missingWords(words, d.turns);
+    const mustAll = !qt || ((qt === "fill" || qt === "lex") && words.length <= d.got) || (qt === "trans" && words.length <= d.got);
+    if (gsat && words.length && mustAll) d.missing = missingWords(words, d.turns);
     dlgDraft = d;
     renderDlgPreview(d);
+    if (d.hard && d.hard.length){                              // 讓家長／老師先看過 AI 挑的難字
+      const n = document.createElement("div");
+      n.className = "hw-note";
+      n.textContent = `💡 難字提示 ${d.hard.length} 個（課文中顯示虛線，點一下才看到意思）：` + d.hard.map(h=> `${h.w} ${h.zh}`).join("、");
+      $("dlgPreview").appendChild(n);
+    }
   }catch(err){
     dlgMsg("生成失敗：" + err.message);
     if (genRaw){                                               // 方便回報：複製 AI 原始回傳
@@ -6329,11 +6607,13 @@ $("btnDlgUse").onclick = ()=>{
   const rows = draftRows(d);
   const isGsat = !!(d.vocab && d.vocab.length);
   setSource(rows, d.kind === "article" ? "gsat" : "dialog", d.title,
-    {vocab: d.vocab || [], pats: d.pats || [], qtype: d.qtype || "", bank: d.bank || []});
+    {vocab: d.vocab || [], pats: d.pats || [], qtype: d.qtype || "", bank: d.bank || [], hard: d.hard || []});
   if (d.qtype === "trans"){
     liveText.textContent = `已載入「${d.title}」（中譯英 ${d.turns.length} 題）。第一輪：看中文說出英文，說完按「✔ 說完了」，也可以打字作答（會檢查拼字）。第二輪：切到「🗣 影子跟讀」把參考譯文跟讀一遍，評分點會標出來。`;
   } else if (d.qtype){
-    liveText.textContent = `已載入「${d.title}」（${QT_NAME[d.qtype]}）。第一輪：按「▶ 開始練習」作答，唸到空格時說出答案；答完再切到「🗣 影子跟讀」把正確全文跟讀一遍。`;
+    liveText.textContent = d.qtype === "trans"
+      ? `已載入「${d.title}」（中譯英）。按「▶ 開始練習」，看中文說出英文，或打字作答；答完再切到「🗣 影子跟讀」把參考譯文跟讀一遍。`
+      : `已載入「${d.title}」（${QT_NAME[d.qtype]}）。第一輪作答：按「▶ 開始練習」邊唸邊在空格說出答案；不方便出聲時，直接點選項也能作答。答完再切到「🗣 影子跟讀」把正確全文跟讀一遍。`;
   } else if (isGsat){
     // 單字複習要每一句都唸到，所以預設影子跟讀（對話演練只會唸到自己角色的一半）
     setMode("shadow");
@@ -6364,6 +6644,7 @@ $("btnDlgSave").onclick = ()=>{
     d.vocab.forEach(v=> lines.push(`#單字 ${v.w}｜${v.pos}｜${v.zh}｜${v.use}`));
   }
   (d.pats || []).forEach(x=> lines.push(`#句型 ${x.p}｜${x.zh}`));
+  (d.hard || []).forEach(h=> lines.push(`#難字 ${h.w}｜${h.pos || ""}｜${h.zh}`));
   const txt = lines.join("\n");
   const blob = new Blob(["\ufeff" + txt], {type:"text/plain;charset=utf-8"});
   const a = document.createElement("a");
@@ -6421,6 +6702,7 @@ function openShare(){
   S.speakers.forEach(sp=>{ const o=document.createElement("option"); o.value=o.textContent=sp; sel.appendChild(o); });
   if (S.myRole) sel.value = S.myRole;
   $("hwBlind").checked = S.blind;
+  $("hwGuess").checked = zhGuessOn();
   $("hwRoleWrap").hidden = $("hwMode").value !== "dialog";
   $("shareOverlay").classList.add("show");
   buildShareLink();
@@ -6460,7 +6742,9 @@ async function buildShareLink(){
     bk: S.bank.length ? S.bank : 0,
     go: $("gapOpts").checked ? 1 : 0,
     vb: S.vocab.map(v=>[v.w, v.pos, v.zh, v.use]),
-    pt: S.pats.map(x=>[x.p, x.zh])
+    pt: S.pats.map(x=>[x.p, x.zh]),
+    hd: ($("hwNoZh").checked || !(S.hard || []).length) ? 0 : S.hard.map(h=>[h.w, h.pos || "", h.zh]),
+    zg: $("hwGuess").checked ? 1 : 0
   };
   const code = await packHW(p);
   if (seq !== shareSeq) return;                    // 使用者又改了設定，舊結果作廢
@@ -6493,6 +6777,7 @@ $("hwMode").onchange = ()=>{ $("hwRoleWrap").hidden = $("hwMode").value !== "dia
 $("hwRole").onchange = buildShareLink;
 $("hwBlind").onchange = buildShareLink;
 $("hwNoZh").onchange = buildShareLink;
+$("hwGuess").onchange = buildShareLink;
 $("btnHwClose").onclick = ()=> $("shareOverlay").classList.remove("show");
 $("btnHwTest").onclick = ()=>{ const t=$("hwLink").value; if (t) window.open(t, "_blank"); };
 $("btnHwCopy").onclick = async ()=>{
@@ -6529,7 +6814,9 @@ async function loadHomeworkFromHash(){
     vocab: (p.vb||[]).map(a=>({w:String(a[0]||""), pos:a[1]||"", zh:a[2]||"", use:a[3]||""})).filter(v=>v.w),
     pats:  (p.pt||[]).map(a=>({p:String(a[0]||""), zh:a[1]||""})).filter(x=>x.p),
     qtype: p.qt || "",
-    bank:  Array.isArray(p.bk) ? p.bk : []
+    bank:  Array.isArray(p.bk) ? p.bk : [],
+    hard:  (Array.isArray(p.hd) ? p.hd : []).map(a=>({w:String(a[0]||""), pos:a[1]||"", zh:String(a[2]||"")})).filter(h=> h.w && h.zh),
+    zhGuess: p.zg == null ? null : p.zg === 1
   };
   if (p.rd && typeof p.rd === "object"){
     extra.read = readFromRows({rtype: p.rd.t, scanned: !!p.rd.s, qs: (Array.isArray(p.rd.q) ? p.rd.q : []).map(rdUnpackQ).filter(Boolean)},
