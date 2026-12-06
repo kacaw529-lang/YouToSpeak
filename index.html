@@ -4562,11 +4562,21 @@ $("btnPolish").onclick = async ()=>{
 };
 function sleep(ms){ return new Promise(r=>setTimeout(r, ms)); }
 /* 模型後備鏈：清理字幕屬輕量任務，優先用免費額度最寬的 Flash-Lite */
-const GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"];
+/* 依免費額度由多到少排列（2026-12 查核：3.5／3.1 Flash-Lite 每天約 500 次；3.8 Flash、2.5 系列每天約 20 次）。
+   每個模型的每日額度分開計算：一個用完會自動換下一個。2.0 Flash 已於 2026-06-01 停用。 */
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
 let geminiModel = ""; // 本次會話記住可用的模型
+/* 額度以美西時間的日期計算（每天美西午夜重置＝台灣下午 4 點，夏令時間下午 3 點） */
+function pacificDay(d){ return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(d || new Date()); }
+const QUOTA_KEY = "readaloud:quotaOut";
+function quotaOut(){ try{ const o = JSON.parse(localStorage.getItem(QUOTA_KEY) || "{}"); return o.day === pacificDay() ? (o.models || []) : []; }catch(e){ return []; } }
+function markQuotaOut(model){ const m = quotaOut(); if (!m.includes(model)) m.push(model); try{ localStorage.setItem(QUOTA_KEY, JSON.stringify({day: pacificDay(), models: m})); }catch(e){} }
 async function geminiCall(key, prompt, onWait, opts){
   opts = opts || {};
-  const models = geminiModel ? [geminiModel].concat(GEMINI_MODELS.filter(m=> m !== geminiModel)) : GEMINI_MODELS;
+  const out = quotaOut();
+  const models = (geminiModel ? [geminiModel].concat(GEMINI_MODELS.filter(m=> m !== geminiModel)) : GEMINI_MODELS).filter(m=> !out.includes(m));
+  if (!models.length) throw new Error("今天所有模型的免費額度都用完了（每天台灣時間下午 4 點重置，夏令時間下午 3 點）。");
+  let dailyOut = 0;
   let lastMsg = "未知錯誤";
   for (const model of models){
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model
@@ -4577,7 +4587,7 @@ async function geminiCall(key, prompt, onWait, opts){
         method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({contents:[{parts:[{text:prompt}].concat(
           (opts.images||[]).map(im=>({inline_data:{mime_type:im.mime, data:im.data}})))}], generationConfig: Object.assign(
-          {temperature: opts.temperature ?? 0},
+          /^gemini-3/.test(model) ? {} : {temperature: opts.temperature ?? 0},   // Gemini 3 官方建議維持預設溫度
           opts.json ? {responseMimeType:"application/json"} : {})})
       });
       if (res.ok){ geminiModel = model; return res.json(); }
@@ -4585,7 +4595,10 @@ async function geminiCall(key, prompt, onWait, opts){
       if (res.status===404){ lastMsg = "模型 "+model+" 不可用"; break; } // 換下一個模型
       if (res.status===429){
         if (/PerDay|per day|daily/i.test(body)){
-          throw new Error("已達今日免費額度（每日限額於美西時間午夜重置）。請明天再試，或在 Google AI Studio 確認配額。");
+          markQuotaOut(model); dailyOut++;                     // 這個模型今天用完了：換下一個
+          if (geminiModel === model) geminiModel = "";
+          lastMsg = "今天所有模型的免費額度都用完了（每天台灣時間下午 4 點重置，夏令時間下午 3 點）。";
+          break;
         }
         if (a < waits.length){
           let w = waits[a];
@@ -4609,6 +4622,7 @@ async function geminiCall(key, prompt, onWait, opts){
       break;
     }
   }
+  if ((dailyOut || quotaOut().length) && /不可用/.test(lastMsg)) lastMsg = "今天所有模型的免費額度都用完了（每天台灣時間下午 4 點重置，夏令時間下午 3 點）。";
   throw new Error(lastMsg);
 }
 async function geminiCleanBatch(key, batch, onWait){
@@ -5254,7 +5268,7 @@ Every item has exactly one entry in "blanks", and its "answer" appears word for 
 }
 const POS_NAME = {"n":"名詞","v":"動詞","adj":"形容詞","adv":"副詞"};
 function shuffled(a){ const b = a.slice(); for (let i=b.length-1; i>0; i--){ const j = Math.floor(Math.random()*(i+1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
-var genWhy = "";        // 驗證失敗的原因，顯示在「生成失敗」訊息裡
+var genWhy = "", genRaw = "";        // 驗證失敗的原因，顯示在「生成失敗」訊息裡
 const BLANK_MARK = /_{2,}|＿{2,}|\(\s*\)|（\s*）|\[\s*\]/;
 /* 驗證 AI 回傳：答案必須真的出現在句子裡、選項含正解且不重複；不合格的空格直接剔除 */
 function validQt(d, qt, wantGaps){
@@ -5263,44 +5277,64 @@ function validQt(d, qt, wantGaps){
   const items = d.items.filter(t=> t && String(t.en||"").trim());
   if (items.length < 4){ genWhy = `AI 只回傳 ${items.length} 句`; return null; }
   const bank = [], dropped = [];
+  const why = x=> String(x||"").trim();
+  const norm = en=> " " + tokNorms(en).join(" ") + " ";
   const turns = items.map((t,i)=>{
     const en = String(t.en).trim();
     const row = {spk:null, en, zh: String(t.zh||"").trim() || null, para: i>0 && !!t.para, gaps: [],
       tw: Array.isArray(t.targets) ? t.targets.map(x=>String(x).trim()).filter(Boolean).slice(0,4) : []};
-    let enN = " " + tokNorms(en).join(" ") + " ";
-    const why = x=> String(x||"").trim();
-    if (qt === "struct"){
-      if (t.blank && i > 0 && bank.length < 4 && !BLANK_MARK.test(en) && en.split(/\s+/).length >= 4){ row.gaps.push({a: en, o: null, t: "篇章", y: why(t.why)}); bank.push(en); }
-      return row;
+    if (qt === "struct" && t.blank && i > 0 && bank.length < 4 && !BLANK_MARK.test(en) && en.split(/\s+/).length >= 4){
+      row.gaps.push({a: en, o: null, t: "篇章", y: why(t.why)}); bank.push(en);
     }
-    (Array.isArray(t.blanks) ? t.blanks : []).slice(0,1).forEach(b=>{
-      const a = String((b && b.answer) || "").trim();
-      let aN = tokNorms(a).join(" ");
-      if (aN && !enN.includes(" " + aN + " ") && BLANK_MARK.test(row.en)){
+    return row;
+  });
+  if (qt !== "struct"){
+    /* 收集空格：AI 有時把空格放在 blank／gaps、整份的 blanks，或一句塞好幾個。
+       先放回原本那一句，放不下的再找「答案真的出現、還沒有空格」的句子。 */
+    const listOf = o=>{
+      let v = o && (o.blanks ?? o.gaps ?? (typeof o.blank === "object" ? o.blank : null) ?? o.gap);
+      if (!v) return [];
+      if (!Array.isArray(v)) v = typeof v === "object" ? [v] : [];
+      return v.filter(x=> x && typeof x === "object");
+    };
+    const pool = [];
+    items.forEach((t,i)=> listOf(t).forEach(b=> pool.push({b, host:i})));
+    listOf(d).forEach(b=> pool.push({b, host:-1}));
+    const ansOf = b=> String(b.answer ?? b.ans ?? b.correct ?? "").trim();
+    const place = (e, i)=>{
+      const b = e.b, a = ansOf(b), aN = tokNorms(a).join(" "), row = turns[i];
+      if (row.gaps.length) return false;
+      if (i === e.host && aN && !norm(row.en).includes(" " + aN + " ") && BLANK_MARK.test(row.en))
         row.en = row.en.replace(BLANK_MARK, a);                // AI 把空格寫成「___」：填回答案
-        enN = " " + tokNorms(row.en).join(" ") + " ";
-      }
-      if (!aN || !enN.includes(" " + aN + " ")){ if (a) dropped.push(a); return; }
+      if (!aN || !norm(row.en).includes(" " + aN + " ")) return false;
       if (qt === "cloze" || qt === "lex"){
-        if (qt === "lex" && aN.split(" ").length > 2){ dropped.push(a); return; }
+        if (qt === "lex" && aN.split(" ").length > 2){ e.bad = true; return false; }
         const seen = new Set(), opts = [];
-        [a].concat(Array.isArray(b.options) ? b.options : []).forEach(x=>{
-          const v = String(x||"").trim(), k = tokNorms(v).join(" ");
+        const raw = Array.isArray(b.options) ? b.options : (b.options && typeof b.options === "object") ? Object.values(b.options) : [];
+        [a].concat(raw).forEach(x=>{
+          const v = String(x||"").trim().replace(/^\(?[A-D]\)\s*/, ""), k = tokNorms(v).join(" ");
           if (v && k && !seen.has(k)){ seen.add(k); opts.push(v); }
         });
-        if (opts.length < 3){ dropped.push(a); return; }
+        if (opts.length < 3){ e.bad = true; return false; }
         const TL = qt === "lex" ? LEX_TYPES : CLOZE_TYPES;
         const type = TL.includes(String(b.type||"").trim()) ? String(b.type).trim() : (qt === "lex" ? "文意線索" : "詞彙");
         row.gaps.push({a, o: shuffled(opts.slice(0,4)), t: type, y: why(b.why)});
       } else {
-        if (aN.split(" ").length > 2 || bank.some(x=> tokNorms(x).join(" ") === aN)){ dropped.push(a); return; }
+        if (aN.split(" ").length > 2 || bank.some(x=> tokNorms(x).join(" ") === aN)){ e.bad = true; return false; }
         const pos = String(b.pos||"").toLowerCase().replace(/[^a-z]/g,"");
         row.gaps.push({a, o: null, t: POS_NAME[pos] || "詞彙", y: why(b.why)});
         bank.push(a);
       }
+      return true;
+    };
+    pool.forEach(e=>{ e.done = e.host >= 0 && place(e, e.host); });          // 第一輪：原本那一句
+    pool.forEach(e=>{                                                         // 第二輪：找其他句子
+      if (e.done || e.bad) return;
+      for (let i=0; i<turns.length && !e.done; i++) if (i !== e.host) e.done = place(e, i);
     });
-    return row;
-  });
+    pool.forEach(e=>{ if (!e.done && ansOf(e.b)) dropped.push(ansOf(e.b)); });
+    validQt.pool = pool.length;
+  }
   let distractorZh = "";
   if (qt === "struct"){
     const ds = d.distractor && String(d.distractor.en||"").trim();
@@ -5308,7 +5342,11 @@ function validQt(d, qt, wantGaps){
     bank.push(ds); distractorZh = String(d.distractor.zh||"").trim();
   }
   const n = turns.reduce((k,r)=> k + r.gaps.length, 0);
-  if (n < 3){ genWhy = `AI 出的題目有 ${dropped.length} 題答案對不上句子，只剩 ${n} 題可用`; return null; }
+  if (n < 3){
+    genWhy = qt === "struct" ? `AI 只標出 ${n} 個要挖掉的句子` :
+      dropped.length ? `AI 出的題目有 ${dropped.length} 題答案對不上句子，只剩 ${n} 題可用` : `AI 只標出 ${n} 個空格`;
+    return null;
+  }
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
   return {title: String(d.title||QT_NAME[qt]).trim(), kind:"article", qtype: qt, turns, vocab, pats: [],
@@ -6110,7 +6148,7 @@ async function scanImages(files){
       }
     }catch(err){
       failed++; lastErr = err.message;
-      if (/今日免費額度/.test(err.message)) break;
+      if (/額度都用完/.test(err.message)) break;
     }
     if (i < files.length-1) await sleep(2000);   // 檔案之間稍候，避開每分鐘請求上限
   }
@@ -6246,12 +6284,14 @@ $("btnDlgGen").onclick = async ()=>{
     });
   }
   $("btnDlgGen").disabled = true;
+  genRaw = "";
   dlgMsg(qt ? `✨ 正在出題（${QT_NAME[qt]}）…` : gsat ? "✨ 正在撰寫學測單字練習…" : "✨ 正在撰寫對話…");
   try{
     const data = await geminiCall(key, prompt,
       sec=> dlgMsg(`AI 忙碌中，${sec} 秒後自動重試…`),
       {temperature: qt ? 0.7 : gsat ? 0.8 : 0.9, json: true});
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
+    genRaw = text;
     let raw;
     try{ raw = JSON.parse(text.replace(/```json|```/g,"").trim()); }
     catch(e){ throw new Error(text.trim() ? "AI 回傳的內容不完整（可能太長被截斷），請再生成一次" : "AI 沒有回傳內容，請再生成一次"); }
@@ -6267,6 +6307,15 @@ $("btnDlgGen").onclick = async ()=>{
     renderDlgPreview(d);
   }catch(err){
     dlgMsg("生成失敗：" + err.message);
+    if (genRaw){                                               // 方便回報：複製 AI 原始回傳
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "mini"; b.textContent = "📋 複製 AI 回傳內容（回報問題用）";
+      b.onclick = async ()=>{
+        try{ await navigator.clipboard.writeText(genRaw); b.textContent = "✅ 已複製，可以貼給協助的人"; }
+        catch(e){ downloadTxt([genRaw], `AI回傳_${todayTW()}.txt`); b.textContent = "✅ 已下載成文字檔"; }
+      };
+      $("dlgPreview").appendChild(b);
+    }
   }finally{
     $("btnDlgGen").disabled = false;
   }
