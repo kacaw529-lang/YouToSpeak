@@ -330,6 +330,7 @@ body.rd-quiz #controls, body.rd-quiz #vocabBox{display:none !important}
 body.rd-quiz.rd-nozh #reader .zh{display:none}
 body.rd-quiz #reader .w.tw{font-weight:inherit;text-decoration:none;color:inherit}
 body.rd-s1 #readerCard{display:none}
+#vocabBox.qhide{display:none !important}
 /* 作答時用接近考卷的排版：字小一點、不標示跟讀進度 */
 body.rd-quiz #reader{font-size:1.12rem;line-height:1.8;letter-spacing:0}
 body.rd-quiz #reader .w{padding:0 1px;margin:0;background:none !important;box-shadow:none !important;color:inherit !important;font-weight:inherit}
@@ -717,7 +718,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
     <div class="setting">
       <label for="geminiKey">Gemini API 金鑰（選填，供 AI 生成、批改與修飾）</label>
       <input type="password" id="geminiKey" placeholder="AIza…" style="width:100%">
-      <div class="hint">AI 修飾能處理規則抓不到的雜訊（如跨句重複）。可於 Google AI Studio 免費申請；金鑰只儲存在此瀏覽器，不會上傳到任何伺服器。</div>
+      <div class="hint">用於 AI 生成對話與學測題目、拍照讀取、中譯英與作文批改、字幕 AI 修飾；學生從作業連結練習不需要金鑰。可於 Google AI Studio 免費申請；金鑰只儲存在此瀏覽器，不會上傳到任何伺服器。</div>
     </div>
     <div class="setting">
       <label for="recLang">辨識口音</label>
@@ -873,6 +874,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
       <label class="full" id="gsTypeWrap" hidden>學測題型
         <select id="gsType">
           <option value="vocab" selected>📚 詞彙複習（單字＋句型）</option>
+          <option value="lex">🔤 詞彙題（每句 1 格，連成一篇）</option>
           <option value="cloze">📝 綜合測驗（每格 4 選 1）</option>
           <option value="fill">🧩 文意選填（10 格共用字庫）</option>
           <option value="struct">🧱 篇章結構（4 句放回文中）</option>
@@ -1434,7 +1436,7 @@ function extractMeta(rows){
       }
       if (!/^#/.test(line)) drill = null;
     }
-    let m = line.match(/^#\s*題型\s*(cloze|fill|struct|trans)/);
+    let m = line.match(/^#\s*題型\s*(lex|cloze|fill|struct|trans)/);
     if (m){ qtype = m[1]; return; }
     m = line.match(/^#\s*(評分點|另譯)\s*(.+)$/);
     if (m){
@@ -2270,7 +2272,7 @@ function registerFail(w){
 /* ===================== 學測題型：遮住考點、用說的作答 =====================
    逐詞挑戰＝作答（考點遮住）；影子跟讀＝正解跟讀（考點標示）。
    空格只用「最終辨識結果」判斷，並比對「最接近哪個選項」，避免 adapt／adopt 這類相近選項被誤判 */
-const QT_NAME = {cloze:"綜合測驗", fill:"文意選填", struct:"篇章結構", trans:"中譯英", essay:"英文作文", read:"閱讀測驗", mix:"混合題"};
+const QT_NAME = {lex:"詞彙題", cloze:"綜合測驗", fill:"文意選填", struct:"篇章結構", trans:"中譯英", essay:"英文作文", read:"閱讀測驗", mix:"混合題"};
 const LETTERS = "ABCDEFGHIJKL";
 function gapsOn(){ return S.gaps.length > 0 && S.mode === "word"; }
 function showOpts(){ return $("gapOpts").checked; }
@@ -2483,6 +2485,7 @@ function paintGaps(){
       g.optEls.forEach((el,i)=> el.classList.toggle("tried", g.tried.has(i)));
     }
   });
+  $("vocabBox").classList.toggle("qhide", on && S.gaps.some(g=> !g.resolved));   // 作答時先收起單字面板，中文意思會洩漏答案
   (S.blockGapZh || []).forEach(b=>{    // 作答時，含未作答空格的句子先不顯示翻譯（學測沒有翻譯可看）
     b.zhEl.hidden = on && b.gaps.some(id=> !S.gaps[id].resolved);
   });
@@ -2676,9 +2679,11 @@ function transCheck(g, typedText){
   const seen = new Set();
   const spell = [].concat(...res.filter(x=> x.r === "spell").map(x=> x.errs))
     .filter(e=>{ const k = e.said + ">" + e.want; if (seen.has(k)) return false; seen.add(k); return true; });
-  const est = typed ? Math.max(0, 4 - 0.5 * (miss + spell.length)) : null;
-  g.last = {res: rs, typed, said, spell, est};
-  if (!g.first && !g.shown) g.first = {res: rs.slice(), typed, est, spell};
+  const t0 = String(typedText || "").trim();
+  const mech = typed && (/^[a-z]/.test(t0) || !/[.!?]["”’)]*$/.test(t0));     // 句首未大寫或句尾沒標點：只扣一次 0.5
+  const est = typed ? Math.max(0, 4 - 0.5 * (miss + spell.length + (mech ? 1 : 0))) : null;
+  g.last = {res: rs, typed, said, spell, est, mech};
+  if (!g.first && !g.shown) g.first = {res: rs.slice(), typed, est, spell, mech};
   g.picks.push(said);
   if (!miss){ transPass(g); return; }
   if (g.el){ g.el.classList.add("flash"); setTimeout(()=> g.el && g.el.classList.remove("flash"), 450); }
@@ -2697,14 +2702,14 @@ function transCheck(g, typedText){
   }
   g.hint = true;
   gapSay(`❌ 還沒${typed ? "寫" : "說"}到：${names}` + (spell.length ? `；拼字／詞形：${spell.map(e=> e.said + " → " + e.want).join("、")}` : "") +
-    (typed ? `。粗估 ${est}／4 分` : "") + "。提示已標在題目下方，請把整句再" + (typed ? "改一改。" : "說一次。"), "bad");
+    (mech ? "；句首要大寫、句尾要有句號" : "") + (typed ? `。粗估 ${est}／4 分` : "") + "。提示已標在題目下方，請把整句再" + (typed ? "改一改。" : "說一次。"), "bad");
   paint();
 }
 function transPass(g, prefix){
   const L = g.last || {};
   const spellN = (L.spell || []).length;
   g.resolved = true;
-  g.state = g.shown ? "shown" : (g.attempts > 0 || spellN) ? "hint" : "ok";
+  g.state = g.shown ? "shown" : (g.attempts > 0 || spellN || L.mech) ? "hint" : "ok";
   const helped = g.state !== "ok";
   for (let k=g.start; k<g.start+g.len; k++) S.words[k].status = helped ? "helped" : "done";
   S.idx = g.start + g.len; S.lastFail = "";
@@ -2712,6 +2717,7 @@ function transPass(g, prefix){
   fluTick();
   let msg = prefix || `${helped ? "🟡" : "✅"} (${g.num}) 評分點都${L.typed ? "寫" : "說"}到了！`;
   if (spellN) msg += `拼字／詞形要修正：${L.spell.map(e=> e.said + " → " + e.want).join("、")}。`;
+  if (L.mech) msg += "句首要大寫、句尾要有句號（學測會扣 0.5 分）。";
   if (L.typed && L.est != null && !prefix) msg += `粗估 ${L.est}／4 分（只算評分點和拼字）。`;
   msg += `參考譯文：${g.ans}`;
   gapSay(msg, helped ? "hint" : "ok");
@@ -2880,6 +2886,7 @@ function renderTransBox(gs){
       const missed = g.pts.filter((_,k)=> base[k] === "miss");
       missed.forEach(p=> add("gi-y", `❗ ${p.z} → ${p.a.join("／")}` + (p.t ? `〔${p.t}〕` : "") + (p.y ? `：${p.y}` : "")));
       if (g.first && g.first.spell && g.first.spell.length) add("gi-y", "✏️ 拼字／詞形：" + g.first.spell.map(e=> e.said + " → " + e.want).join("、"));
+      if (g.first && g.first.mech) add("gi-y", "✏️ 句首要大寫、句尾要有句號（學測各扣 0.5 分，只扣一次）");
     }
     add("gi-ref", "參考譯文：" + g.ans);
     if (g.alt) add("gi-ref", "另一種說法：" + g.alt);
@@ -2897,7 +2904,7 @@ function renderTransBox(gs){
 }
 /* ===================== 英文作文：範文跟讀 → 句型造句 → 打草稿 =====================
    後標目標：先拿基本分＝寫滿 120 字、分兩段、每段第一句回答題目、用幾個穩當的句型。
-   範文跟讀（句子標出段落角色）、句型造句（沿用中譯英引擎）、打草稿（口說或打字＋字數段落檢查＋AI 依學測五項評分） */
+   範文跟讀（句子標出段落角色）、句型造句（沿用中譯英引擎）、打草稿（口說或打字＋字數段落檢查＋AI 依學測四面向整體評分） */
 const ES_ROLES = ["主題句","經驗","感受","理由","舉例","說明","轉折","結論"];
 /* TXT／連結讀回：把資料列整理回作文資料 */
 function essayFromRows(meta, rows, title, vocab, pats){
@@ -3073,8 +3080,9 @@ function esMicToggle(){
   $("esInterim").textContent = "🎤 開始說吧！說完一句停一下，文字會出現在上面。";
 }
 function buildEssayJudgePrompt(task, text, n){
-  return `You are a grader for the Taiwan GSAT (學測) English composition. Grade the student's essay with the official analytic rubric: 內容 content (0-5), 組織 organization (0-5), 文法句構 grammar and sentence structure (0-4), 詞彙拼字 vocabulary and spelling (0-4), 體例 mechanics: paragraph format, punctuation, capitalization (0-2). Use whole or half points. If the essay is clearly shorter than 120 words (it has ${n} words), deduct 1 point from the total. Grade realistically, like a GSAT grader.
-The student is weak at English (around the bottom quarter of GSAT takers) and wants to secure basic points. Feedback must be encouraging, concrete and written in Traditional Chinese (Taiwan usage) for a senior high student, focusing on the changes that would raise the score the most (answering the task in each paragraph, clear topic sentences, enough length, basic grammar).
+  return `You are a grader for the Taiwan GSAT (學測) English composition. Grade the student's essay the way GSAT graders do now: look at four aspects together — 內容 content (relevant to the task, specific and complete details), 組織 organization (clear focus in each paragraph, beginning-development-ending, coherence and transitions), 文法句構 grammar and sentence structure, 字彙拼字 vocabulary, spelling and punctuation — and give ONE holistic score from 0 to 20 (whole points). Levels: 19-20 特優, 15-18 優, 10-14 可, 5-9 差, 0-4 劣. If the essay is clearly shorter than 120 words (it has ${n} words), deduct 1 point. An essay that does not answer the task gets a very low content judgment.
+The most common reason for losing points is not answering the task: check paragraph by paragraph whether the student did exactly what the task asks for that paragraph (for example, describing what the pictures show, then explaining reasons and effects).
+The student is weak at English (around the bottom quarter of GSAT takers) and wants to secure basic points. Feedback must be encouraging, concrete and written in Traditional Chinese (Taiwan usage) for a senior high student, focusing on the changes that would raise the score the most.
 
 Task: ${task || "(no task given: judge it as a general two-paragraph essay)"}
 Student essay:
@@ -3082,18 +3090,21 @@ Student essay:
 ${text}
 """
 
-Return only JSON: {"scores":{"content":n,"organization":n,"grammar":n,"vocabulary":n,"mechanics":n},"total":n,"good":["what the student did well (2 items)"],"top3":["the 3 most important things to fix first"],"errors":[{"wrong":"the student's words","fix":"the correction","why":"short reason"}],"revised":"the student's essay corrected with as few changes as possible, keeping their ideas and paragraphs","upgrade":[{"from":"one plain sentence from the student","to":"an upgraded version using a common GSAT pattern","why":"short reason"}]}
+Return only JSON: {"total":n,"aspects":{"content":"優|可|差|劣","organization":"優|可|差|劣","grammar":"優|可|差|劣","vocabulary":"優|可|差|劣"},"task":["for each required paragraph, one short sentence in Traditional Chinese saying whether the student answered it"],"good":["what the student did well (2 items)"],"top3":["the 3 most important things to fix first"],"errors":[{"wrong":"the student's words","fix":"the correction","why":"short reason"}],"revised":"the student's essay corrected with as few changes as possible, keeping their ideas and paragraphs","upgrade":[{"from":"one plain sentence from the student","to":"an upgraded version using a common GSAT pattern","why":"short reason"}]}
 List at most 8 errors, most important first, and at most 2 upgrades.`;
 }
-const ES_DIMS = [["content","內容",5],["organization","組織",5],["grammar","文法句構",4],["vocabulary","詞彙拼字",4],["mechanics","體例",2]];
+const ES_DIMS = [["content","內容"],["organization","組織"],["grammar","文法句構"],["vocabulary","字彙拼字"]];
+const ES_LEVELS = [[19,"特優"],[15,"優"],[10,"可"],[5,"差"],[0,"劣"]];
+function esLevel(t){ return (ES_LEVELS.find(([m])=> t >= m) || [0,"劣"])[1]; }
 function renderEsFb(fb, date){
   const box = $("esFb"); box.innerHTML = "";
   const add = (tag, text, cls)=>{ const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; box.appendChild(e); return e; };
   const sc = add("div", "", "");
-  const big = document.createElement("span"); big.className = "es-score"; big.textContent = `🤖 AI 估計 ${fb.total}／20`;
+  const big = document.createElement("span"); big.className = "es-score"; big.textContent = `🤖 AI 估計 ${fb.total}／20（${esLevel(fb.total)}）`;
   sc.append(big, document.createTextNode(date ? `　（${normalizeDateTW(date) || date} 批改；僅供參考）` : "　（僅供參考）"));
   const dims = add("div", "", "es-dims");
-  ES_DIMS.forEach(([k,name,max])=>{ const s = document.createElement("span"); s.textContent = `${name} ${fb.scores[k]}／${max}`; dims.appendChild(s); });
+  ES_DIMS.forEach(([k,name])=>{ if (!fb.aspects || !fb.aspects[k]) return; const s = document.createElement("span"); s.textContent = `${name}：${fb.aspects[k]}`; dims.appendChild(s); });
+  if (fb.task && fb.task.length){ add("h4", "📌 有沒有回答題目"); fb.task.forEach(x=> add("div", "• " + x)); }
   if (fb.good.length){ add("h4", "👍 做得好的地方"); fb.good.forEach(x=> add("div", "• " + x)); }
   if (fb.top3.length){ add("h4", "🎯 最該先改的 3 件事"); fb.top3.forEach((x,i)=> add("div", `${i+1}. ${x}`)); }
   if (fb.errors.length){ add("h4", "✏️ 要修改的地方"); fb.errors.forEach(e=> add("div", `• ${e.wrong || "（漏寫）"} → ${e.fix || "（刪除）"}${e.why ? "：" + e.why : ""}`)); }
@@ -3108,12 +3119,11 @@ function renderEsFb(fb, date){
   box.hidden = false;
 }
 function cleanEsFb(r){
-  const num = (v, max)=> Math.max(0, Math.min(max, Math.round((parseFloat(v) || 0) * 2) / 2));
-  const scores = {};
-  ES_DIMS.forEach(([k,,max])=> scores[k] = num(r && r.scores && r.scores[k], max));
-  const sum = ES_DIMS.reduce((a,[k])=> a + scores[k], 0);
   const arr = (x, n)=> (Array.isArray(x) ? x : []).filter(Boolean).slice(0, n);
-  return {scores, total: num(r && r.total != null ? r.total : sum, 20),
+  const aspects = {};
+  ES_DIMS.forEach(([k])=>{ const v = String((r && r.aspects && r.aspects[k]) || "").trim(); if (["優","可","差","劣"].includes(v)) aspects[k] = v; });
+  return {total: Math.max(0, Math.min(20, Math.round(parseFloat(r && r.total) || 0))), aspects,
+    task: arr(r && r.task, 3).map(String),
     good: arr(r && r.good, 3).map(String), top3: arr(r && r.top3, 3).map(String),
     errors: arr(r && r.errors, 8).filter(e=> e && (e.wrong || e.fix)),
     upgrade: arr(r && r.upgrade, 2).filter(u=> u && u.from && u.to),
@@ -3128,7 +3138,7 @@ async function esJudge(){
   if (!key){ say("AI 批改需要 Gemini 金鑰：請到「⚙️ 設定」填入。沒有金鑰也可以先照上方的字數、段落檢查自己修改。"); return; }
   esMicStop();
   $("btnEsAI").disabled = true;
-  say("🤖 AI 依學測五項標準批改中…");
+  say("🤖 AI 依學測評分方式（內容、組織、文法句構、字彙拼字）批改中…");
   try{
     const data = await geminiCall(key, buildEssayJudgePrompt($("esTask").value.trim(), text, n),
       sec=> say(`AI 忙碌中，${sec} 秒後自動重試…`), {temperature: 0.2, json: true});
@@ -3157,8 +3167,8 @@ $("btnEsSave").onclick = ()=>{
   let saved = null; try{ saved = JSON.parse(localStorage.getItem(esKey()) || "null"); }catch(e){}
   if (saved && saved.fb){
     const fb = saved.fb;
-    lines.push("", `AI 批改（${normalizeDateTW(saved.date) || ""}）：估計 ${fb.total}／20`,
-      ES_DIMS.map(([k,name,max])=> `${name} ${fb.scores[k]}／${max}`).join("、"));
+    lines.push("", `AI 批改（${normalizeDateTW(saved.date) || ""}）：估計 ${fb.total}／20（${esLevel(fb.total)}）`,
+      ES_DIMS.filter(([k])=> fb.aspects && fb.aspects[k]).map(([k,name])=> `${name}：${fb.aspects[k]}`).join("、"));
     fb.top3.forEach((x,i)=> lines.push(`${i+1}. ${x}`));
     fb.errors.forEach(e=> lines.push(`・${e.wrong || ""} → ${e.fix || ""}${e.why ? "：" + e.why : ""}`));
     if (fb.revised) lines.push("", "修改後的版本：", fb.revised);
@@ -3197,7 +3207,9 @@ function saveEssayTxt(d){
 /* ===================== 閱讀測驗＋混合題 =====================
    四步：① 先看題目 → ② 計時閱讀作答 → ③ 對答案、看證據句 → ④ 跟讀全文。
    題目資料 q：{type:"single"|"multi"|"fill"|"short", stem, opts, ans, blanks:[{ans:[...], base}], qtype, ev:[句子序號], why, src:"printed"|"ai"} */
-const RD_QTYPES = ["主旨","細節","推論","指涉","字義","圖表"];
+const RD_QTYPES = ["主旨","細節","推論","指涉","字義","結構","圖表"];
+/* 學測配分：閱讀測驗每題 2 分；混合題多選 4 分、填充每格 2 分、簡答 2 分（114 學測 47–50 題共 10 分） */
+function qPts(q){ return q.type === "multi" ? 4 : q.type === "fill" ? 2 * q.blanks.length : 2; }
 const RD_TNAME = {single:"單選", multi:"多選", fill:"填充", short:"簡答"};
 const RD_NAME = {read:"閱讀測驗", mix:"混合題"};
 function rdMins(t){ return Math.max(1, parseFloat($(t === "mix" ? "mixMins" : "readMins").value) || (t === "mix" ? 10 : 6)); }
@@ -3235,10 +3247,10 @@ function gradeQ(q, a){
     const n = q.opts.length;
     let k = 0;
     q.opts.forEach((_,i)=>{ if (a.includes(i) !== q.ans.includes(i)) k++; });
-    return {s: Math.round(Math.max(0, 2 * (n - 2*k) / n) * 100) / 100, ok: k === 0, k, empty: !a.length};
+    return {s: Math.round(Math.max(0, qPts(q) * (n - 2*k) / n) * 100) / 100, ok: k === 0, k, empty: !a.length};
   }
   if (q.type === "fill"){
-    const per = 2 / q.blanks.length;
+    const per = 2;
     let s = 0;
     const det = q.blanks.map((b,i)=>{
       const v = rdNorm(a[i] || "");
@@ -3366,11 +3378,11 @@ function rdQuestion(q, i){
   h.appendChild(t);
   if (step >= 3 && q.qtype && !["填充","簡答"].includes(q.qtype)){ const t2 = document.createElement("span"); t2.className = "rq-t q"; t2.textContent = q.qtype + "題"; h.appendChild(t2); }
   if (step >= 3 && q.src === "ai"){ const b = document.createElement("span"); b.className = "rd-badge"; b.textContent = "AI 解答，請核對"; h.appendChild(b); }
-  if (step >= 3 && res) h.appendChild(document.createTextNode(`　${res.ok ? "✅" : res.s > 0 ? "🟡" : "❌"} ${res.s}／2 分`));
+  if (step >= 3 && res) h.appendChild(document.createTextNode(`　${res.ok ? "✅" : res.s > 0 ? "🟡" : "❌"} ${res.s}／${qPts(q)} 分`));
   box.appendChild(h);
   box.appendChild(rdStemEl(q));
   if (q.type === "single" || q.type === "multi"){
-    if (q.type === "multi" && step <= 2){ const tip = document.createElement("div"); tip.className = "rd-tip"; tip.textContent = "（多選題：選出所有正確的選項，選錯會倒扣到 0 分為止）"; box.appendChild(tip); }
+    if (q.type === "multi" && step <= 2){ const tip = document.createElement("div"); tip.className = "rd-tip"; tip.textContent = "（多選題 4 分：選出所有正確的選項；每錯一個選項扣 4×2/n 分，扣到 0 分為止）"; box.appendChild(tip); }
     q.opts.forEach((o,k)=>{
       const b = document.createElement("button");
       const sel = q.type === "multi" ? R.ans[i].includes(k) : R.ans[i] === k;
@@ -3450,7 +3462,7 @@ function renderReadBox(){
   } else if (R.step === 2){
     add("div", `計時中（建議 ${fmtMS(mins*60)}）。選擇題直接點選；填充、簡答要從文章找字，照文章拼字，注意字形變化。`, "rd-tip");
   } else if (R.res){
-    const total = R.res.reduce((a,r)=> a + r.s, 0), full = R.qs.length * 2, okN = R.res.filter(r=> r.ok).length;
+    const total = R.res.reduce((a,r)=> a + r.s, 0), full = R.qs.reduce((a,q)=> a + qPts(q), 0), okN = R.res.filter(r=> r.ok).length;
     const sum = add("div", null, "rd-sum");
     sum.append(document.createTextNode("粗估得分 "));
     add("b", `${Math.round(total*100)/100}／${full}`, null, sum);
@@ -4533,6 +4545,7 @@ ${o.format === "dialog"
 
 Rules:
 - Put each target word in a sentence whose context makes its meaning clear, and use it with a common collocation or structure (e.g. "have an impact on", "take advantage of", "be committed to").
+- Recent GSAT vocabulary items test context clues, collocations and less familiar uses of common words (e.g. "produce" as a noun meaning farm products, "grace" as a verb). If a target word has such a second part of speech or meaning that GSAT likes to test, show it in one sentence and mention it in "use".
 - Spread the target words out: at most 2 target words per sentence.
 - Apart from the target words, keep vocabulary mostly within Level 1-4 so the target words stand out.
 - Grammar and usage must be correct and natural. No fillers, stage directions or emojis.
@@ -4624,7 +4637,7 @@ ${o.words.length
   : `Choose the answers from ${GS_LEVELS[o.level]}.`}
 Rules, exactly as in the real GSAT:
 - Each answer is ONE word, written in the exact form the sentence needs (e.g. "attracts", "recommended").
-- Mix parts of speech so grammar clues matter: include nouns, verbs, adjectives and at least one adverb.
+- Mix parts of speech so grammar clues matter: include nouns, verbs, adjectives and at least one adverb. As in recent GSATs, include one word that can be a noun or a verb in the same form (e.g. appeal, pride, influence) and one past or present participle used like an adjective, so the student must decide the part of speech from the blank.
 - All answers are different. Each answer fits exactly ONE blank: check that no answer could also fit another blank naturally.
 For each blank: "answer" (exact word in the sentence), "pos" (n./v./adj./adv.), "why".
 ${QT_JSON_TAIL}
@@ -4637,9 +4650,9 @@ ${o.words.length ? `Target words to use naturally in the passage: ${(o.shown||o.
 Passage: exactly ${o.turns} sentences in 4 paragraphs of 3-4 sentences each, about 200-260 words.
 Remove exactly 4 sentences as blanks, as in the real GSAT:
 - Never remove the first sentence of the passage; at most one removed sentence per paragraph.
-- Each removed sentence must be recoverable from clear cohesion clues: a transition word, a pronoun or this/such reference, a topic sentence followed by an example, cause and effect, or contrast with the sentence before or after it.
+- Each removed sentence must be recoverable from clear cohesion clues. Do not rely only on transition words and pronouns: as in the 115 GSAT, also use key ideas that are introduced or developed in the next sentence, a topic sentence followed by its examples, time order, cause and effect, or contrast.
 - Mark each removed sentence with "blank": true and give "why" naming the clue words before and after it.
-Also write ONE distractor sentence: on the same topic and in the same style, but it must NOT fit any of the 4 blanks (check each blank: it must break the coherence).
+Also write ONE distractor sentence: on the same topic, in the same style and using some of the same key words so that it looks possible at first, but it must NOT fit any of the 4 blanks (check each blank: it must break the coherence).
 ${QT_JSON_TAIL}
 Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"blank":false,"why":"","targets":[]}],"distractor":{"en":"...","zh":"..."},"vocab":[],"patterns":[]}
 Set "para": true on the first sentence of each new paragraph.`;
@@ -4649,13 +4662,13 @@ function buildTransPrompt(o){
   const pairs = Math.max(1, Math.round(o.turns / 2));
   return `You are an experienced writer of Taiwan GSAT (學測) English practice items for the 中譯英 (Chinese-to-English translation) section. Write ORIGINAL items (never copy or closely paraphrase real exam items). The student is a Taiwanese senior high school student preparing for the GSAT who still finds translation hard, so the reference translations must use the simplest correct structures that a student can learn to produce.
 
-Topic: ${o.topic || "choose an everyday topic typical of GSAT translation items (school life, technology, health, travel, environment, culture) that fits the target words if any"}
+Topic: ${o.topic || "choose a topic typical of recent GSAT translation items, which often follow current events and social trends (elections and temples, typhoons, creativity and technology, English listening and speaking activities at school, health, environment), and fits the target words if any"}
 Vocabulary: keep the English within the CEEC "高中英文參考詞彙表" ${GS_LEVELS[o.level]}; real GSAT items stay within Levels 1-4.${o.unit ? `\nThe target words come from the student's vocabulary book section "${o.unit}". Begin the title with "${o.unit}｜".` : ""}
 ${o.words.length ? `Target words: use each of these in at least one reference translation, in a natural way: ${(o.shown||o.words).join(", ")}` : ""}
 ${o.pattern ? `Sentence patterns the student wants to practice (use each at least once): ${o.pattern}` : ""}
 
 Write exactly ${o.turns} Chinese sentences as ${pairs} pairs. As in the real GSAT, the two sentences of a pair are on the same small topic and read as a short connected passage.
-Each Chinese sentence: natural Taiwan Mandarin in Traditional Chinese, 18-35 characters, like a real GSAT item. Each one tests ONE common GSAT sentence pattern or grammar point, and use different ones across the set, for example: not only ... but also, so ... that, too ... to, It is ... that, the more ... the more, instead of V-ing, V-ing as subject, relative clause, present perfect, passive voice, used to, spend time V-ing, It takes ... to.
+Each Chinese sentence: natural Taiwan Mandarin in Traditional Chinese, 18-35 characters, like a real GSAT item. Each one tests ONE common GSAT sentence pattern or grammar point, and use different ones across the set, for example: not only ... but also, so ... that, too ... to, It is ... that, the more ... the more, instead of V-ing, V-ing as subject, relative clause, present perfect, passive voice, used to, spend time V-ing, It takes ... to. Recent graders reported that many students lose points on the present perfect for current situations and on basic words such as increase, percentage and "divide ... into", so include such points when they fit.
 For each sentence give:
 - "zh": the Chinese sentence.
 - "en": ONE natural reference translation, 10-24 words, using safe GSAT-level words.
@@ -4671,6 +4684,19 @@ Also list the target words in "vocab": {"word","pos","zh","use"}.
 Return only JSON: {"title":"short Traditional Chinese title","items":[{"zh":"...","en":"...","alt":"...","pattern":"...","targets":[],"points":[{"zh":"...","en":["...","..."],"type":"句型","why":"..."}]}],"vocab":[]}`;
 }
 /* 英文作文：學測式題目＋兩段範文（每句標段落角色與句首）＋好用句型＋句型造句（中譯英格式） */
+/* 學測作文近年題型：看圖寫作（115 寵物、描述現象＋原因影響）、引導式（113 機器人小幫手，附三張圖的文字說明）、
+   經驗與心得、意見與理由。AI 沒辦法出圖，看圖題改用文字描述圖片內容 */
+const ES_TASKS = [
+  [0.35, `PICTURE-BASED, like the 115 and 113 GSAT: describe two or three pictures (or one simple chart) IN WORDS inside the task, in Traditional Chinese, e.g. 「圖一：……」「圖二：……」. Paragraph 1 describes the situation or trend the pictures show; paragraph 2 explains the reasons and possible effects, or relates it to the student's own experience.`],
+  [0.25, `GUIDED WRITING: give a situation and two guiding questions, e.g. "which helper/solution would you choose and why" for paragraph 1 and "how would it work / what would you do" for paragraph 2.`],
+  [0.2, `EXPERIENCE: paragraph 1 describes one experience (where, what happened, how the writer felt); paragraph 2 explains what the writer learned and what they will do next time.`],
+  [0.2, `OPINION: paragraph 1 states the writer's opinion on an issue students care about and gives two reasons; paragraph 2 gives an example from their life or what they think should be done.`]
+];
+function pickEssayTask(){
+  let r = Math.random();
+  for (const [w, t] of ES_TASKS){ if ((r -= w) < 0) return t; }
+  return ES_TASKS[0][1];
+}
 function buildEssayPrompt(o){
   return `You are an experienced writer of Taiwan GSAT (學測) English composition practice materials. Create ONE ORIGINAL GSAT-style writing task and a model essay (never copy a real exam task or essay). The student is weak at English (around the bottom quarter of GSAT takers) and wants to secure basic points, so everything must be easy to learn and reuse.
 
@@ -4679,7 +4705,7 @@ Vocabulary: keep the English within the CEEC "高中英文參考詞彙表" ${GS_
 ${o.words.length ? `Target words: use as many as fit naturally in the model essay: ${(o.shown||o.words).join(", ")}` : ""}
 ${o.pattern ? `Sentence patterns the student wants to practice (use each in the essay): ${o.pattern}` : ""}
 
-1. "task": the writing task in Traditional Chinese, in the real GSAT format: a short 提示 that sets up the situation, then "請寫一篇英文作文，文長至少 120 個單詞。" and what each of the TWO paragraphs must do (for example: describe an experience / explain what you learned from it; state your opinion and give reasons / describe what you will do).
+1. "task": the writing task in Traditional Chinese, in the real GSAT format: a short 提示 that sets up the situation, then "請寫一篇英文作文，文長至少 120 個單詞。" and what each of the TWO paragraphs must do. Task type for this set: ${pickEssayTask()}
 2. "paragraphs": the model essay, exactly 2 paragraphs, 140-170 words in total, 5-7 sentences each. Write it the way a student at this level could realistically learn to write: simple, correct sentences of 8-18 words, Levels 1-4 words, clear transitions (First, Second, In addition, However, For example, In conclusion). Each paragraph starts with a topic sentence that directly answers its part of the task. For each sentence give:
    - "en", "zh" (natural Traditional Chinese, Taiwan usage);
    - "role": one of 主題句, 經驗, 感受, 理由, 舉例, 說明, 轉折, 結論;
@@ -4751,38 +4777,69 @@ function renderEssayPreview(d){
   }
   (d.vocab || []).forEach(v=> add("div", `📚 ${v.w}${v.pos ? "（"+v.pos+"）" : ""} ${v.zh}${v.use ? "　— " + v.use : ""}`, null, pv));
   if (d.missing && d.missing.length) add("div", `⚠️ 這次沒用到：${d.missing.join("、")}。`, "warn", pv);
-  add("div", "載入後依序練：① 範文跟讀 → ② 句型造句 → ③ 打草稿（可用說的，有金鑰可請 AI 依學測五項標準批改）。", "warn", pv).style.color = "var(--ink-soft)";
+  add("div", "載入後依序練：① 範文跟讀 → ② 句型造句 → ③ 打草稿（可用說的，有金鑰可請 AI 依學測評分方式批改）。", "warn", pv).style.color = "var(--ink-soft)";
   ["btnDlgUse","btnDlgSave","btnDlgShare"].forEach(id=> $(id).hidden = false);
   $("btnDlgGen").textContent = "🔄 重新出題";
   $("btnDlgGen").classList.remove("primary");
 }
 /* 閱讀測驗／混合題：AI 原創出題、拍照匯入真實題目，兩者共用同一套驗證 */
 const RD_JSON_SHAPE = `{"title":"short Traditional Chinese title","paragraphs":[{"sentences":[{"en":"...","zh":"..."}]}],"questions":[{"type":"single","stem":"...","options":["...","...","...","..."],"answer":"B","qtype":"推論","evidence":["exact sentence from the passage"],"why":"..."},{"type":"multi","stem":"...","options":["...","...","...","...","..."],"answer":["A","D"],"qtype":"細節","evidence":["..."],"why":"..."},{"type":"fill","stem":"...","blanks":[{"answer":"...","base":"..."}],"qtype":"細節","evidence":["..."],"why":"..."},{"type":"short","stem":"...","answers":["...","..."],"qtype":"細節","evidence":["..."],"why":"..."}],"gloss":[{"word":"...","pos":"...","zh":"..."}]}`;
+/* 依 112–115 學測閱讀測驗整理：第一篇常是「某樣東西的起源與演變」；題型以細節（是非／NOT）最多，
+   每篇含主旨或段落功能、一題細節，再從推論、指涉、字義、篇章結構中挑兩種（篇章結構約一半機率出現） */
+const RD_GENRES = [
+  "the origin and history of an everyday object, invention or custom (like the hula hoop, Velcro or traffic lights in recent GSATs)",
+  "the life of a person who changed something (a short biography with background, achievements and legacy)",
+  "an animal or environmental problem and how people are trying to solve it",
+  "a place, culture or tradition and the history behind it",
+  "a psychology, health or science study: what researchers found and what it means for everyday life"
+];
+const RD_QDESC = {
+  主旨: `主旨: the main idea, purpose or best title of the whole passage (e.g. "What is the passage mainly about?")`,
+  段落: `主旨 (paragraph function): "What is the main purpose of the second/third paragraph?"`,
+  是非: `細節: "Which of the following is true according to the passage?"`,
+  NOT: `細節: "Which of the following is NOT mentioned / NOT true according to the passage?"`,
+  推論: `推論: "What can be inferred from the passage?" or what someone in it would most likely do or think`,
+  指涉: `指涉: what a pronoun or phrase refers to; quote it in the stem with its paragraph (e.g. "What does 'this' in paragraph 3 refer to?")`,
+  字義: `字義: the meaning of a phrase in context that a student can work out from nearby clues; quote it in the stem with its paragraph`,
+  插入: `結構 (sentence insertion): "Where would the following sentence best fit?" Write a NEW sentence that is NOT in the passage inside the stem; the 4 options are positions such as "At the end of paragraph 1"; the evidence is the sentence(s) right before and after the correct position`,
+  組織: `結構 (organization): how the author develops the ideas or concludes the passage (e.g. "How does the author conclude the passage?")`
+};
+function rdQuestionPlan(){
+  const pick = a=> a[Math.floor(Math.random() * a.length)];
+  const plan = [Math.random() < 0.75 ? "主旨" : "段落", Math.random() < 0.5 ? "是非" : "NOT"];
+  const pool = shuffled(["推論","指涉","字義"]);
+  if (Math.random() < 0.5) plan.push(pool[0], pick(["插入","組織"]));
+  else plan.push(pool[0], pool[1]);
+  return plan;
+}
 function buildReadPrompt(o, rt){
   const mix = rt === "mix";
+  const plan = mix ? [] : rdQuestionPlan();
   return `You are an experienced writer of Taiwan GSAT (學測) English reading items. Write ONE ORIGINAL passage in the style of the GSAT ${mix ? "混合題 (mixed-format reading section)" : "閱讀測驗 (reading comprehension section)"} with its questions (never copy or closely paraphrase a real exam). The reader is a Taiwanese senior high school student preparing for the GSAT who is still weak at reading, so make every question answerable from clear evidence in the passage.
 
-Topic: ${o.topic || (mix ? "choose a topic where several people, options or groups can be classified or compared (opinions of several people, types of something, pros and cons)" : "choose a GSAT-style informative topic (science, health, culture, history, environment, technology, society)")}
+Topic: ${o.topic || (mix ? "choose a real-life information text where several people, options or groups can be classified or compared: posts in an online forum, short interviews with several people, or information about several shops, products or activities (recent GSAT 混合題 used a forum debate about zoos and posts about plant-based meat)" : pickGenre())}
 Vocabulary: mainly the CEEC "高中英文參考詞彙表" ${GS_LEVELS[o.level]}.${o.unit ? `\nBegin the title with "${o.unit}｜".` : ""}
 ${o.words.length ? `Use these target words naturally in the passage: ${(o.shown||o.words).join(", ")}` : ""}
 
-Passage: ${mix ? "250-330 words in 4-6 paragraphs, organized for classification or comparison, as in recent GSAT 混合題" : "250-320 words in 3-5 paragraphs"}. Give it as paragraphs of sentences; every sentence has "en" and a natural Traditional Chinese translation "zh" (Taiwan usage).
+Passage: ${mix ? "280-350 words; if it is a forum or interviews, give each person's post or answer its own paragraph starting with the name" : "300-350 words in 4-5 paragraphs, informative and well organized like a real GSAT passage, each paragraph with a clear topic sentence"}. Give it as paragraphs of sentences; every sentence has "en" and a natural Traditional Chinese translation "zh" (Taiwan usage).
 Questions: ${mix
-  ? `exactly 4 items in this order:
- 1) "single": 4 options, exactly one correct.
- 2) "multi": 5 options; 2 or 3 are correct ("answer" is a list of letters).
- 3) "fill": a summary sentence or a small table (each row on its own line, cells separated by " | ", first row = headings) with 2 blanks written as (A) and (B). Each answer is ONE word that appears in the passage in a DIFFERENT form and must be changed to fit the blank (e.g. passage "lazy" → answer "laziness"); give "blanks": [{"answer": the correct form, "base": the word exactly as it appears in the passage}].
- 4) "short": a question answered with a phrase of 2-6 words copied exactly from the passage; "answers": [the phrase, any other acceptable phrase from the passage].`
-  : `exactly 4 single-choice questions ("type":"single") with 4 options each: one 主旨 (main idea or purpose), one or two 細節 (detail; you may use an "According to the passage, which is NOT true" item), and one or two of 推論 (inference), 指涉 (what a word or phrase refers to), 字義 (meaning of a word in context). Exactly ONE option is correct; the wrong options must be plausible but clearly wrong according to the passage.`}
-For every question also give: "qtype" (one of 主旨, 細節, 推論, 指涉, 字義, 圖表), "evidence": the sentence(s) from the passage that prove the answer, copied WORD FOR WORD, and "why": 1-2 short sentences in Traditional Chinese explaining how the evidence leads to the answer and why the most tempting wrong option is wrong.
+  ? `exactly 3 items in this order, as in the GSAT 混合題 (10 points in total):
+ 1) "fill": a summary sentence or a small table (each row on its own line, cells separated by " | ", first row = headings) with 2 blanks written as (A) and (B). Each answer is ONE word that appears in the passage in a DIFFERENT form and must be changed to fit the grammar of the blank (e.g. passage "lazy" → answer "laziness", passage "decide" → "decision"); give "blanks": [{"answer": the correct form, "base": the word exactly as it appears in the passage}].
+ 2) "multi": a classification question with 5 options (for example, five of the people, and the question "Which people have a positive view of ...? Choose ALL that apply."); 2 or 3 are correct ("answer" is a list of letters).
+ 3) "short": a question answered with a phrase of 2-6 words copied exactly from the passage, keeping its original form; "answers": [the phrase, any other acceptable phrase from the passage].`
+  : `exactly 4 single-choice questions ("type":"single") with 4 options each, in this order:
+${plan.map((k,i)=> ` ${i+1}) ${RD_QDESC[k]}`).join("\n")}
+Exactly ONE option is correct; the wrong options must be plausible (use words from the passage) but clearly wrong according to it.`}
+For every question also give: "qtype" (one of 主旨, 細節, 推論, 指涉, 字義, 結構), "evidence": the sentence(s) from the passage that prove the answer, copied WORD FOR WORD, and "why": 1-2 short sentences in Traditional Chinese explaining how the evidence leads to the answer and why the most tempting wrong option is wrong.
 "gloss": 6-10 words or phrases from the passage that a weak student may not know (Level 5-6 or beyond), with "word" (as in the passage), "pos", "zh".
 Return only JSON in this shape: ${RD_JSON_SHAPE}`;
 }
+function pickGenre(){ return "write about " + RD_GENRES[Math.floor(Math.random() * RD_GENRES.length)]; }
 const RD_SCAN_PROMPT = `The image(s) show part of an English reading test from a Taiwanese senior high school exam, mock exam or workbook (GSAT 學測 style): a reading passage followed by its questions, possibly across several images, and possibly an answer key.
 1. Transcribe the FIRST complete passage exactly as printed (join words broken by line-end hyphens; drop line numbers and page headers). Split it into paragraphs and sentences, and add a natural Traditional Chinese translation "zh" (Taiwan usage) for each sentence.
-2. Transcribe the questions that belong to this passage, with their options, exactly as printed. Map each to "type": "single" (one answer), "multi" (choose all/two correct), "fill" (fill in blanks with words from the passage; put the blanks as (A), (B) in "stem"; for a table, write each row on its own line with cells separated by " | "), or "short" (short answer with a phrase from the passage).
+2. Transcribe the questions that belong to this passage, with their options, exactly as printed. Map each to "type": "single" (one answer), "multi" (choose all/two correct), "fill" (fill in blanks with words from the passage; put the blanks as (A), (B) in "stem"; for a table, write each row on its own line with cells separated by " | "), or "short" (short answer with a phrase from the passage). If an option is a picture or a map position, describe it briefly in English inside square brackets, e.g. "[picture: a signal with two arms held out sideways]".
 3. Answers: if an answer key or a marked answer for a question is visible in the images, use it and set "source": "printed". Otherwise solve the question yourself, carefully and only from the passage, and set "source": "ai".
-4. For each question add "qtype" (主旨, 細節, 推論, 指涉, 字義 or 圖表), "evidence" (the passage sentence(s) that prove the answer, copied word for word) and "why" (1-2 short sentences in Traditional Chinese for a senior high student).
+4. For each question add "qtype" (主旨, 細節, 推論, 指涉, 字義, 結構 for sentence insertion or organization, or 圖表 for picture/map questions), "evidence" (the passage sentence(s) that prove the answer, copied word for word) and "why" (1-2 short sentences in Traditional Chinese for a senior high student).
 5. "gloss": 6-10 harder words or phrases from the passage with "word", "pos", "zh".
 If the images contain no reading passage, return {"paragraphs":[]}.
 Return only JSON in this shape (add "source" to every question): ${RD_JSON_SHAPE}`;
@@ -4823,7 +4880,7 @@ function validReading(d, rt, fromScan){
     const drop = why=>{ dropped.push(`第 ${qi+1} 題（${why}）`); };
     if (!stem){ drop("沒有題目"); return; }
     const evq = (Array.isArray(x.evidence) ? x.evidence : [x.evidence]).filter(Boolean).map(String);
-    const ev = [...new Set([].concat(...evq.map(findEv)))].sort((a,b)=> a - b).slice(0, 3);
+    const ev = [...new Set([].concat(...evq.map(findEv)))].sort((a,b)=> a - b).slice(0, 4);
     const qt = String(x.qtype || "").trim();
     const q = {type, stem, qtype: type === "fill" ? "填充" : type === "short" ? "簡答" : (RD_QTYPES.includes(qt) ? qt : "細節"),
       ev, why: String(x.why || "").trim(), src: (fromScan && x.source !== "printed") ? "ai" : "printed"};
@@ -4954,6 +5011,26 @@ function validTrans(d, want, minItems){
     bank: [], dropped, distractor: "", distractorZh: "", want: want, got: turns.length};
 }
 const CLOZE_TYPES = ["文法","搭配","轉折","片語","句型","詞彙"];
+const LEX_TYPES = ["文意線索","搭配詞","一字多義","形近字"];
+/* 詞彙題：學測是獨立單句；這裡每句線索都在句內（照考試的想法作答），但十句依序連成一篇短文，第二輪跟讀時有完整語境 */
+function buildLexPrompt(o){
+  return qtHeader(o, "詞彙題 (vocabulary items)") + `
+GSAT vocabulary items are independent sentences with ONE blank and four options of the same part of speech. Recent items (114 GSAT) test context clues inside the sentence, collocations, less familiar meanings or parts of speech of common words (e.g. "produce" as a noun, "grace" as a verb), and look-alike words.
+For this practice, write exactly ${o.gaps} sentences that ALSO read as ONE connected short passage on one topic (a story or an explanation with a beginning, development and ending) in 2-3 paragraphs, so the student can later read the whole passage aloud.
+Rules for every sentence:
+- 12-25 words, with exactly ONE blank.
+- It must be answerable from clues INSIDE THAT SENTENCE alone, exactly like a real GSAT item: never make the answer depend on an earlier sentence.
+- "answer": one word (or a two-word phrasal verb) in the exact form the sentence needs (e.g. "abandoned", "raised").
+- "options": 4 choices including the answer, all the same part of speech and the same form (all past tense, all plural, all -ing ...), of similar CEEC levels. Exactly ONE fits. Make the distractors tempting: look-alike words (adapt/adopt, bond/bound), words of related meaning that do not collocate here, or words that match only half of the clue.
+- "type": one of 文意線索, 搭配詞, 一字多義, 形近字; use at least three different types in the set.
+- "why": in Traditional Chinese, name the clue words in THIS sentence and say why the most tempting distractor is wrong.
+${o.words.length
+  ? `Use these words as the answers (choose ${o.gaps} of them if there are more; if fewer, add words of the same level). Inflect them as the sentence needs: ${(o.shown||o.words).join(", ")}`
+  : `Choose the answers from ${GS_LEVELS[o.level]}.`}
+${QT_JSON_TAIL}
+Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":["the answer as it appears"],"blanks":[{"answer":"...","options":["...","...","...","..."],"type":"文意線索","why":"..."}]}],"vocab":[{"word":"base form","pos":"...","zh":"...","use":"collocation"}],"patterns":[]}
+Every item has exactly one blank. Set "para": true on the first sentence of each new paragraph. List all ${o.gaps} answers in "vocab".`;
+}
 const POS_NAME = {"n":"名詞","v":"動詞","adj":"形容詞","adv":"副詞"};
 function shuffled(a){ const b = a.slice(); for (let i=b.length-1; i>0; i--){ const j = Math.floor(Math.random()*(i+1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
 /* 驗證 AI 回傳：答案必須真的出現在句子裡、選項含正解且不重複；不合格的空格直接剔除 */
@@ -4975,14 +5052,16 @@ function validQt(d, qt, wantGaps){
     (Array.isArray(t.blanks) ? t.blanks : []).slice(0,1).forEach(b=>{
       const a = String((b && b.answer) || "").trim(), aN = tokNorms(a).join(" ");
       if (!aN || !enN.includes(" " + aN + " ")){ if (a) dropped.push(a); return; }
-      if (qt === "cloze"){
+      if (qt === "cloze" || qt === "lex"){
+        if (qt === "lex" && aN.split(" ").length > 2){ dropped.push(a); return; }
         const seen = new Set(), opts = [];
         [a].concat(Array.isArray(b.options) ? b.options : []).forEach(x=>{
           const v = String(x||"").trim(), k = tokNorms(v).join(" ");
           if (v && k && !seen.has(k)){ seen.add(k); opts.push(v); }
         });
         if (opts.length < 3){ dropped.push(a); return; }
-        const type = CLOZE_TYPES.includes(String(b.type||"").trim()) ? String(b.type).trim() : "詞彙";
+        const TL = qt === "lex" ? LEX_TYPES : CLOZE_TYPES;
+        const type = TL.includes(String(b.type||"").trim()) ? String(b.type).trim() : (qt === "lex" ? "文意線索" : "詞彙");
         row.gaps.push({a, o: shuffled(opts.slice(0,4)), t: type, y: why(b.why)});
       } else {
         if (aN.split(" ").length > 2 || bank.some(x=> tokNorms(x).join(" ") === aN)){ dropped.push(a); return; }
@@ -5004,7 +5083,7 @@ function validQt(d, qt, wantGaps){
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
   return {title: String(d.title||QT_NAME[qt]).trim(), kind:"article", qtype: qt, turns, vocab, pats: [],
-    bank: (qt === "cloze") ? [] : shuffled(bank), dropped, distractor: qt === "struct" ? bank[bank.length-1] : "",
+    bank: (qt === "cloze" || qt === "lex") ? [] : shuffled(bank), dropped, distractor: qt === "struct" ? bank[bank.length-1] : "",
     distractorZh, want: wantGaps, got: n};
 }
 /* 預覽：把考點、目標字標出來 */
@@ -5026,6 +5105,38 @@ function appendMarked(el, text, marks){
 }
 /* ===================== 學測題型：原創範例（不需金鑰即可試用） ===================== */
 const QT_SAMPLES = {
+  lex: {
+    title: "第一次當志工", kind: "article", qtype: "lex", pats: [], bank: [],
+    turns: [
+      {en:"Mia was eager about volunteering at the animal shelter, so she arrived thirty minutes early on her first day.", zh:"Mia 對到動物收容所當志工充滿期待，所以第一天提早三十分鐘到。", tw:["eager"],
+       gaps:[{a:"eager", o:["reluctant","eager","ashamed","fragile"], t:"文意線索", y:"同一句的線索是 arrived thirty minutes early（提早三十分鐘到），表示很期待；reluctant（不情願）正好相反。"}]},
+      {en:"The manager asked her to refill the dogs' water bowls every two hours so that they never ran dry.", zh:"主管請她每兩小時把狗的水碗重新裝滿，水碗才不會乾掉。", tw:["refill"],
+       gaps:[{a:"refill", o:["recycle","reveal","refill","resist"], t:"文意線索", y:"線索是 so that they never ran dry（才不會乾掉），所以是「重新裝滿」；四個字都是 re- 開頭，要看意思判斷。"}]},
+      {en:"Some of the dogs had been abandoned by their owners and were afraid of strangers.", zh:"有些狗曾被主人遺棄，所以很怕陌生人。", tw:["abandoned"],
+       gaps:[{a:"abandoned", o:["adopted","admired","abandoned","adjusted"], t:"文意線索", y:"線索是 were afraid of strangers（怕陌生人），表示曾被主人「遺棄」；adopted（被領養）是好事，不會讓狗害怕。"}]},
+      {en:"Mia spoke softly and moved slowly to convince the nervous animals that she meant no harm.", zh:"Mia 說話輕柔、動作緩慢，讓緊張的動物相信她沒有惡意。", tw:["convince"],
+       gaps:[{a:"convince", o:["convert","convince","consume","conduct"], t:"搭配詞", y:"convince + 人 + that 子句是「說服某人相信⋯」；convert、consume、conduct 都不能這樣接 that 子句。"}]},
+      {en:"By the end of the week, she had formed a close bond with a shy old dog named Lucky.", zh:"到了週末，她和一隻名叫 Lucky 的害羞老狗建立了深厚的感情。", tw:["bond"], para:true,
+       gaps:[{a:"bond", o:["bound","band","bend","bond"], t:"形近字", y:"form a bond with 是固定搭配「和⋯建立感情」；bound、band、bend 只是長得像。"}]},
+      {en:"Lucky had an injured leg, so he walked more slowly than the other dogs.", zh:"Lucky 有一條腿受過傷，所以走得比其他狗慢。", tw:["injured"],
+       gaps:[{a:"injured", o:["injured","insulted","invited","informed"], t:"文意線索", y:"線索是 walked more slowly（走得比較慢），表示腿「受傷」；insulted（受辱）、invited、informed 都和走路無關。"}]},
+      {en:"The shelter was so short of money that it could barely meet the cost of his medicine.", zh:"收容所經費很少，幾乎付不起牠的藥費。", tw:["meet"],
+       gaps:[{a:"meet", o:["greet","treat","meet","beat"], t:"一字多義", y:"meet the cost 是「支付費用」，meet 不只有「遇見」的意思；學測常考常見字的冷門用法。"}]},
+      {en:"To help, Mia and her classmates held a bake sale and raised more than ten thousand dollars in one afternoon.", zh:"為了幫忙，Mia 和同學辦了烘焙義賣，一個下午就募到一萬多元。", tw:["raised"], para:true,
+       gaps:[{a:"raised", o:["rose","raised","arose","aroused"], t:"搭配詞", y:"raise money 是「募款」；rose 是 rise 的過去式，不及物，後面不能直接接錢。"}]},
+      {en:"Thanks to the money, Lucky finally received the treatment he needed and could run around the yard again.", zh:"多虧這筆錢，Lucky 終於接受了需要的治療，又能在院子裡跑來跑去。", tw:["treatment"],
+       gaps:[{a:"treatment", o:["treaty","treasure","trend","treatment"], t:"形近字", y:"線索是 could run around again（又能跑了），表示接受了「治療」；treaty（條約）、treasure（寶藏）只是長得像。"}]},
+      {en:"A month later, a kind family decided to adopt Lucky, and Mia waved goodbye with tears of joy.", zh:"一個月後，一個好心的家庭決定領養 Lucky，Mia 含著喜悅的淚水揮手道別。", tw:["adopt"],
+       gaps:[{a:"adopt", o:["adapt","abandon","adopt","abolish"], t:"形近字", y:"好心的家庭「領養」Lucky；adapt（適應）和 adopt 只差一個字母，abandon（遺棄）和文意相反。"}]}
+    ],
+    vocab: [
+      {w:"eager", pos:"adj.", zh:"渴望的；期待的", use:"be eager about/to"}, {w:"refill", pos:"v.", zh:"重新裝滿", use:"refill the bowls"},
+      {w:"abandon", pos:"v.", zh:"遺棄", use:"be abandoned by"}, {w:"convince", pos:"v.", zh:"說服；使相信", use:"convince sb that"},
+      {w:"bond", pos:"n.", zh:"情感連結", use:"form a bond with"}, {w:"injured", pos:"adj.", zh:"受傷的", use:"an injured leg"},
+      {w:"meet", pos:"v.", zh:"支付（費用）；滿足", use:"meet the cost"}, {w:"raise", pos:"v.", zh:"募集", use:"raise money"},
+      {w:"treatment", pos:"n.", zh:"治療", use:"receive treatment"}, {w:"adopt", pos:"v.", zh:"領養；採用", use:"adopt a dog"}
+    ]
+  },
   read: {
     title: "城市裡的樹", kind: "reading", rtype: "read", scanned: false, aiAns: false,
     turns: [
@@ -5033,29 +5144,34 @@ const QT_SAMPLES = {
       {en:"This is not just a feeling.", zh:"這不只是感覺而已。"},
       {en:"Studies show that streets with plenty of trees can be up to ten degrees Celsius cooler than streets without them.", zh:"研究顯示，樹木多的街道可以比沒有樹的街道涼快多達攝氏十度。"},
       {en:"In many Asian cities, where summers are getting longer, this difference matters more than ever.", zh:"在許多夏天越來越長的亞洲城市，這個差別比以往更加重要。"},
+      {en:"For people waiting at bus stops or walking to school, that shade can make a real difference.", zh:"對在公車站等車或走路上學的人來說，這片樹蔭能帶來很大的差別。"},
       {en:"Trees cool cities in two main ways.", zh:"樹木主要用兩種方式讓城市降溫。", para:true},
       {en:"First, their leaves block sunlight before it reaches roads and buildings, which would otherwise absorb heat and release it at night.", zh:"第一，樹葉在陽光照到道路和建築物之前就把它擋住，否則道路和建築物會吸收熱，到了晚上再釋放出來。"},
       {en:"Second, trees release water through their leaves, a process that works much like sweating does for humans.", zh:"第二，樹木會透過葉子釋放水分，這個過程很像人類流汗。"},
+      {en:"On a hot day, a single large tree can release hundreds of liters of water in this way.", zh:"在炎熱的日子裡，一棵大樹可以用這種方式釋放好幾百公升的水。"},
       {en:"As the water evaporates, it takes heat away from the surrounding air.", zh:"水分蒸發時，會帶走周圍空氣的熱。"},
       {en:"The benefits go beyond temperature.", zh:"好處不只是降溫。", para:true},
       {en:"Trees catch dust and other pollutants, and their roots help rainwater soak into the ground instead of flooding the streets.", zh:"樹木能攔住灰塵和其他汙染物，樹根也能幫助雨水滲入地下，而不是淹沒街道。"},
       {en:"Some researchers have even found that people who live near green spaces report lower levels of stress.", zh:"有些研究人員甚至發現，住在綠地附近的人表示自己的壓力比較低。"},
+      {en:"Birds and insects also find food and shelter in city trees, bringing a bit of nature back to concrete neighborhoods.", zh:"鳥類和昆蟲也能在城市的樹上找到食物和棲身之處，為水泥打造的社區帶回一點自然。"},
       {en:"However, planting trees in a city is not as simple as digging holes.", zh:"然而，在城市裡種樹並不像挖幾個洞那麼簡單。", para:true},
       {en:"City trees often struggle because their roots have little room to grow under sidewalks.", zh:"城市裡的樹常常長不好，因為樹根在人行道底下幾乎沒有生長空間。"},
+      {en:"Their branches may also be cut back again and again to keep them away from power lines and buildings.", zh:"它們的枝幹也可能為了遠離電線和建築物而一再被修剪。"},
       {en:"For this reason, many cities now choose species that can survive in small spaces and plan tree planting together with new roads.", zh:"因此，許多城市現在會挑選能在小空間存活的樹種，並在規劃新道路時一起規劃種樹。"},
+      {en:"Some cities even ask residents to help water young trees during their first few summers.", zh:"有些城市甚至請居民在小樹種下後的頭幾個夏天幫忙澆水。"},
       {en:"In the long run, these efforts may turn crowded cities into cooler and healthier places to live.", zh:"長期來看，這些努力可能會讓擁擠的城市變成更涼爽、更健康的居住地。"}
     ],
     qs: [
-      {type:"single", stem:"What is the passage mainly about?", qtype:"主旨", ev:[4,11], src:"printed",
+      {type:"single", stem:"What is the passage mainly about?", qtype:"主旨", ev:[5, 14], src:"printed",
        opts:["How trees make cities more comfortable and why planting them takes careful planning","Why people prefer parks to parking lots on hot days","How the human body controls its temperature in summer","Which kinds of trees grow fastest in Asian cities"], ans:0,
        why:"第二段說樹怎麼降溫、第三段說其他好處、第四段說種樹的困難和做法，(A) 涵蓋全文；(B)(C)(D) 都只是文中提到的小細節或沒提到。"},
-      {type:"single", stem:"According to the passage, which of the following is NOT a benefit of city trees?", qtype:"細節", ev:[7,9,10], src:"printed",
+      {type:"single", stem:"According to the passage, which of the following is NOT a benefit of city trees?", qtype:"細節", ev:[9, 11, 12], src:"printed",
        opts:["Cooling the surrounding air","Catching dust and pollutants","Reducing flooding on the streets","Making roads last longer"], ans:3,
        why:"文中提到降溫、攔住汙染物、讓雨水滲入地下（減少淹水）和減輕壓力，從沒說樹能讓道路更耐用。"},
-      {type:"single", stem:"In the second paragraph, what does \"a process\" refer to?", qtype:"指涉", ev:[6], src:"printed",
+      {type:"single", stem:"In the second paragraph, what does \"a process\" refer to?", qtype:"指涉", ev:[7], src:"printed",
        opts:["Leaves blocking sunlight","Trees releasing water through their leaves","Buildings releasing heat at night","Humans sweating in summer"], ans:1,
        why:"a process 前面緊接著 trees release water through their leaves，指的就是這件事；後面才把它比喻成人流汗，所以不是 (D)。"},
-      {type:"single", stem:"What can be inferred from the last paragraph?", qtype:"推論", ev:[12,13], src:"printed",
+      {type:"single", stem:"What can be inferred from the last paragraph?", qtype:"推論", ev:[15, 17], src:"printed",
        opts:["Some cities plan trees and roads together so that roots have more room to grow.","Cities prefer very large trees because they give more shade.","Trees should no longer be planted near sidewalks.","Planting trees causes more problems than it solves."], ans:0,
        why:"前一句說樹根在人行道下沒空間，所以城市「規劃新道路時一起規劃種樹」，可推知是為了讓樹根有空間；文章最後仍肯定種樹，所以 (D) 錯。"}
     ],
@@ -5086,15 +5202,12 @@ const QT_SAMPLES = {
       {en:"As the interviews show, how students use AI matters more than whether they use it.", zh:"從這些訪問可以看出，學生「怎麼用」AI，比「用不用」更重要。", para:true}
     ],
     qs: [
-      {type:"single", stem:"What is the main purpose of the article?", qtype:"主旨", ev:[0,15], src:"printed",
-       opts:["To present different students' views on using AI for homework","To teach students how to use AI chatbots","To prove that AI chatbots often give wrong answers","To compare the prices of different AI tools"], ans:0,
-       why:"第一句說校刊訪問四位學生的看法，最後一句總結「怎麼用比用不用重要」，所以目的是呈現不同觀點；(C)(D) 只是個別學生提到的細節。"},
-      {type:"multi", stem:"Which of the following statements are true according to the article? (Choose TWO.)", qtype:"細節", ev:[3,13], src:"printed",
-       opts:["Kevin thinks the chatbot explains math problems step by step.","Mia thinks chatbots always give correct answers.","Leo lets AI write his essays for him.","Grace thinks some students can afford better AI tools than others.","All four students use AI every day."], ans:[0,3],
-       why:"Kevin 說 explains each step；Grace 說不是每個人都付得起最好的工具。Mia 說 AI 會給錯答案、Leo 是自己寫完才檢查文法，所以 (B)(C) 錯。"},
       {type:"fill", stem:"Complete the table with ONE word from the article for each blank. Change the word form if necessary.\nStudent | Attitude | Main point\nKevin | positive | AI explains each step like a tutor.\nMia | negative | Depending on AI leads to (A) ______.\nGrace | mixed | She worries about the (B) ______ of AI tools.", qtype:"填充", ev:[6,12], src:"printed",
        blanks:[{ans:["laziness"], base:"lazy"},{ans:["fairness"], base:"fair"}],
        why:"leads to 後面要接名詞：lazy → laziness；the ___ of 中間也要名詞：fair → fairness。形容詞直接填只能拿部分分數。"},
+      {type:"multi", stem:"Which of the students mention a problem or risk of using AI? (Choose ALL that apply.)", qtype:"細節", ev:[6, 8, 12, 13], src:"printed",
+       opts:["Kevin","Mia","Leo","Grace","None of the four students"], ans:[1,3],
+       why:"Mia 說依賴 AI 會變懶、AI 會很有把握地給錯答案；Grace 擔心不是每個人都負擔得起好工具，不公平。Kevin 只說優點，Leo 只說自己怎麼用，沒有提到問題。"},
       {type:"short", stem:"According to Leo, what role does AI play in his homework? Answer with a phrase from the article.", qtype:"簡答", ev:[11], src:"printed",
        ans:["just a helper","a helper"],
        why:"Leo 說 the AI is just a helper，只要寫出片語，不必寫完整句子。"}
@@ -5342,11 +5455,12 @@ const GSAT_SAMPLE = {
 /* 生成彈窗：依用途切換欄位與說明 */
 const DLG_STEPS = {
   chat: "指定主題與程度，AI 會寫出<b>貼近真實口語</b>的對話（自然的縮寫、簡短回應、真實情境用語），並附台灣慣用的中文翻譯。需先在「⚙️ 設定」填入 Gemini 金鑰。",
+  lex: "AI 出<b>學測詞彙題</b>：每句一個空格、4 個同詞性選項，考文意線索、搭配詞、一字多義和形近字。每一句單獨就能作答（和考試一樣），十句連起來又是一篇有情節的短文。可以放單字書同一回的 10 個字當答案。",
   cloze: "AI 寫一篇<b>原創</b>的學測綜合測驗短文，每格 4 個選項，考文法、搭配詞、轉折語和片語。練習時唸到空格要<b>說出答案</b>，答完會說明為什麼。",
   fill: "AI 寫一篇<b>原創</b>的學測文意選填短文，空格共用一組字庫、每字只用一次，要靠詞性和上下文判斷。可以放單字書的單字當答案。",
   read: "AI 寫一篇<b>原創</b>的學測閱讀文章（約 250～320 字）和 4 題選擇題，涵蓋主旨、細節、推論、指涉。也可以<b>拍照匯入</b>模考卷或參考書的真實閱讀題。練習時：先看題目 → 計時閱讀作答 → 對答案看證據句 → 跟讀全文。",
   mix: "AI 寫一篇<b>原創</b>的學測混合題（分類、比較型文章），4 小題：單選、多選、表格填充（要變化字形）、簡答。也可以<b>拍照匯入</b>真實題目。填充和簡答用打字作答，照學測方式給部分分數。",
-  essay: "AI 出一題<b>學測式作文題目</b>，附兩段範文（每句標出主題句、理由、結論等角色）、5 個好用句型和造句練習。依序練：① 範文跟讀 → ② 句型造句 → ③ 打草稿（可用說的，AI 依學測五項標準批改）。",
+  essay: "AI 出一題<b>學測式作文題目</b>，附兩段範文（每句標出主題句、理由、結論等角色）、5 個好用句型和造句練習。依序練：① 範文跟讀 → ② 句型造句 → ③ 打草稿（可用說的，AI 依學測評分方式批改）。",
   trans: "AI 出<b>原創</b>的學測中譯英題，每 2 句同一主題（和學測一樣），用上你的單字和學測常考句型，並列出閱卷<b>評分點</b>與可接受的說法。練習時看中文、說出英文，說完按「✔ 說完了」；也可以打字作答，會檢查拼字。",
   struct: "AI 寫一篇<b>原創</b>的學測篇章結構短文，抽掉 4 句，給 5 個選項句（1 句是干擾）。唸到空格時說出你選的整句，練段落邏輯。",
   gsat: "AI 寫出<b>原創</b>的學測風格句子，把要複習的單字放進上下文，並搭配常見句型。目標單字以<b>粗體底線</b>標示，附翻譯與「本課用法」。"
@@ -5362,12 +5476,12 @@ function refreshPurposeUI(){
   ["gsTypeWrap","gsLvWrap","gsWordsWrap"].forEach(id=> $(id).hidden = !g);
   $("gsFmtWrap").hidden = !g || qt;
   $("gsCountWrap").hidden = !g || qt;
-  $("gsGapsWrap").hidden = !(t === "cloze" || t === "fill");
+  $("gsGapsWrap").hidden = !(t === "cloze" || t === "fill" || t === "lex");
   const rd = t === "read" || t === "mix";
-  $("dlgTurns").closest("label").hidden = t === "essay" || rd;
+  $("dlgTurns").closest("label").hidden = t === "essay" || rd || t === "lex";
   $("rdScanWrap").hidden = !rd;
-  $("dlgTargetWrap").hidden = t === "fill" || t === "struct" || rd;
-  $("gsWordsLab").textContent = {vocab:"要複習的單字（建議用單字書某一回）", cloze:"要融入文章的單字（選填）",
+  $("dlgTargetWrap").hidden = t === "fill" || t === "struct" || rd || t === "lex";
+  $("gsWordsLab").textContent = {vocab:"要複習的單字（建議用單字書某一回）", lex:"要當答案的單字（建議用單字書同一回的 10 個字）", cloze:"要融入文章的單字（選填）",
     fill:"要當作答案的單字（選填，建議 10 個）", struct:"要融入文章的單字（選填）", trans:"要用到的單字（選填，建議用同一單元）", essay:"希望範文用到的單字（選填）",
     read:"希望文章用到的單字（選填）", mix:"希望文章用到的單字（選填）"}[t] || "要複習的單字（建議用單字書某一回）";
   $("roleAWrap").hidden = art;
@@ -5397,7 +5511,7 @@ $("dlgPurpose").onchange = ()=>{
 };
 $("gsFormat").onchange = ()=>{ resetDlgPreview(); refreshPurposeUI(); };
 /* 題型切換：空格數與句數套用學測的預設（綜合 5 格、選填 10 格、篇章 4 格） */
-const QT_DEFAULTS = {vocab:{turns:8}, cloze:{turns:10, gaps:[5,8,10], g:5}, fill:{turns:12, gaps:[8,10], g:10}, struct:{turns:14}, trans:{turns:6}, essay:{}, read:{}, mix:{}};
+const QT_DEFAULTS = {vocab:{turns:8}, lex:{gaps:[8,10], g:10}, cloze:{turns:10, gaps:[5,8,10], g:5}, fill:{turns:12, gaps:[8,10], g:10}, struct:{turns:14}, trans:{turns:6}, essay:{}, read:{}, mix:{}};
 function applyTypeDefaults(setTurns){
   const t = gsType(), df = QT_DEFAULTS[t] || {};
   if (df.gaps){
@@ -5480,7 +5594,7 @@ function renderDlgPreview(d){
       row.appendChild(b);
       notes.push(`(${gn}) ${gaps[0].y || ""}`);
     } else {
-      const marks = (t.tw || []).map(x=>({s:x, cls:"ptw"}));
+      const marks = (t.tw || []).filter(x=> !gaps.some(gp=> gp.a === x)).map(x=>({s:x, cls:"ptw"}));   // 考點本身標成考點，不重複標成目標字
       gaps.forEach(gp=>{ gn++; marks.push({s: gp.a, cls:"pgap", label:`(${gn}) `});
         notes.push(`(${gn}) ${gp.a}${gp.t ? "〔" + gp.t + "〕" : ""}${gp.y ? "：" + gp.y : ""}`); });
       appendMarked(row, t.en, marks);
@@ -5831,7 +5945,7 @@ $("btnDlgGen").onclick = async ()=>{
     words = parseWordList($("gsWords").value);
     const qo = {topic, words, shown: shownWords(words), unit: scan.all.length ? scan.unit : "",
       level: $("gsLevel").value, turns: opts.turns, gaps: parseInt($("gsGaps").value,10) || 5, pattern: opts.target};
-    prompt = qt === "cloze" ? buildClozePrompt(qo) : qt === "fill" ? buildFillPrompt(qo) : qt === "trans" ? buildTransPrompt(qo)
+    prompt = qt === "lex" ? buildLexPrompt(qo) : qt === "cloze" ? buildClozePrompt(qo) : qt === "fill" ? buildFillPrompt(qo) : qt === "trans" ? buildTransPrompt(qo)
            : qt === "essay" ? buildEssayPrompt(qo) : (qt === "read" || qt === "mix") ? buildReadPrompt(qo, qt) : buildStructPrompt(qo);
   } else if (gsat){
     fmt = $("gsFormat").value;
@@ -5862,7 +5976,7 @@ $("btnDlgGen").onclick = async ()=>{
             : qt ? validQt(raw, qt, qt === "struct" ? 4 : (parseInt($("gsGaps").value,10) || 5))
             : gsat ? validGsat(raw, fmt) : validDialog(raw);
     if (!d) throw new Error("AI 回傳的格式不完整，請再生成一次");
-    if (gsat && words.length && !(qt === "fill" && words.length > d.got)) d.missing = missingWords(words, d.turns);
+    if (gsat && words.length && !((qt === "fill" || qt === "lex") && words.length > d.got)) d.missing = missingWords(words, d.turns);
     dlgDraft = d;
     renderDlgPreview(d);
   }catch(err){
