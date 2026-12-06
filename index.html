@@ -801,6 +801,8 @@ const S = {
   speakers: [],     // 對話中的說話者（依出場順序）
   myRole: "",       // 學生扮演的角色
   ttsToken: 0,      // 播放代號：被中斷的語音，其結束回呼一律作廢
+  ttsEndAt: 0,      // 最近一次示範「確認真的播完」的時間
+  recStartAt: 0,    // 目前這段辨識開始的時間
   title: "",        // 目前內容的名稱（派送作業用）
   vocab: [],        // 本課目標單字：{w, pos, zh, use}
   pats: [],         // 本課句型：{p, zh}
@@ -1694,7 +1696,7 @@ function buildRecognition(){
   rec.interimResults = true;
   rec.maxAlternatives = 1;
 
-  rec.onstart = ()=>{ micDot.classList.add("live"); S.consumed={}; };
+  rec.onstart = ()=>{ micDot.classList.add("live"); S.consumed={}; S.recStartAt = performance.now(); };
   rec.onend = ()=>{
     micDot.classList.remove("live");
     // 練習進行中且不是在播示範音，就自動重啟（Chrome 靜音幾秒會自己停）。
@@ -1716,6 +1718,12 @@ function buildRecognition(){
     // no-speech / aborted 屬正常情況，交給 onend 重啟
   };
   rec.onresult = ev=>{
+    // 第二道防線：示範播放中、或這段辨識在示範播完之前就開始了（可能錄進示範語音），
+    // 整段結果丟棄並重新開始辨識，絕不拿來計分
+    if (S.speaking || S.recStartAt < S.ttsEndAt){
+      if (S.running && !S.speaking){ try{ rec.abort(); }catch(e){} }
+      return;
+    }
     let latest="";
     const consumeFn = (isSent()) ? shadowConsume : tryConsume;
     for (let i=ev.resultIndex; i<ev.results.length; i++){
@@ -1980,14 +1988,25 @@ function demonstrate(word){
   fluBreak(); // 示範期間不列入學生的朗讀時間
   try{ S.rec && S.rec.abort(); }catch(e){}
   pauseRecording();
+  const token = ++S.ttsToken;   // 連按兩次時，前一次的回呼作廢
   speechSynthesis.cancel();
-  const u = makeUtterance(word.replace(/[^A-Za-z0-9'\- ]/g,""));
+  const text = word.replace(/[^A-Za-z0-9'\- ]/g,"");
+  const u = makeUtterance(text);
+  let finished = false;
+  const maxWait = text.split(/\s+/).length * 550 / parseFloat($("ttsRate").value) + 2500;
   const done = ()=>{
-    S.speaking = false;
-    if (S.running){
+    if (finished || token !== S.ttsToken) return;
+    finished = true;
+    afterSilence(token, maxWait, ()=>{
+      S.speaking = false;
+      S.ttsEndAt = performance.now();
+      if (!S.running) return;
       startRecording();
-      setTimeout(()=>{ try{ S.rec.start(); }catch(e){} }, 300);
-    }
+      setTimeout(()=>{
+        if (!S.running || S.speaking || token !== S.ttsToken) return;  // 期間又開始新的示範就不開麥克風
+        try{ S.rec.start(); }catch(e){}
+      }, 200);
+    });
   };
   u.onend = done;
   u.onerror = done;
@@ -2069,6 +2088,23 @@ function shadowEnterSentence(i, keepAttempts){
   }
   shadowListen(sent);
 }
+/* 等喇叭真的安靜：以瀏覽器的播放狀態為準（連續兩次確認無聲），再多留 250ms 讓餘音散掉。
+   設有上限，避免少數手機播放狀態卡住時整個練習停住；期間若有新的播放（代號改變）就作廢 */
+function afterSilence(token, maxMs, cb){
+  const t0 = performance.now();
+  let quiet = 0;
+  const tick = ()=>{
+    if (token !== S.ttsToken) return;
+    const busy = !!(window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending));
+    quiet = busy ? 0 : quiet + 1;
+    if (quiet >= 2 || performance.now() - t0 > maxMs){
+      setTimeout(()=>{ if (token === S.ttsToken) cb(); }, 250);
+      return;
+    }
+    setTimeout(tick, 100);
+  };
+  tick();
+}
 /* 受保護的 TTS 播放：播放期間關閉辨識與錄音，並有看門狗與防中斷保活 */
 function ttsGuarded(text, gender, nWords, onDone){
   clearShadowTimer();
@@ -2083,18 +2119,24 @@ function ttsGuarded(text, gender, nWords, onDone){
   const rate = parseFloat($("ttsRate").value);
   const u = makeUtterance(text, gender);
   let finished = false;
+  const est = nWords * 550 / rate + 1800;
+  const t0 = performance.now();
   const done = ()=>{
     if (finished || token !== S.ttsToken) return;
     finished = true;
     if (S.shadow.wd){ clearTimeout(S.shadow.wd); S.shadow.wd=null; }
     if (S.shadow.ka){ clearInterval(S.shadow.ka); S.shadow.ka=null; }
-    S.speaking = false;
-    if (!S.running || !isSent()) return;
-    onDone();
+    // 第一道防線：有些瀏覽器（如 Chrome 線上 Google 語音）會提早回報播完，
+    // 確認喇叭真的安靜了，才把麥克風交給學生
+    afterSilence(token, Math.max(1500, est - (performance.now() - t0) + 1500), ()=>{
+      S.speaking = false;
+      S.ttsEndAt = performance.now();
+      if (!S.running || !isSent()) return;
+      onDone();
+    });
   };
   u.onend = done; u.onerror = done;
   // 看門狗：依詞數估算播放時長，onend 沒觸發也能強制往下走
-  const est = nWords * 550 / rate + 1800;
   S.shadow.wd = setTimeout(()=>{ speechSynthesis.cancel(); done(); }, est + 4000);
   // Chrome 長句 15 秒中斷臭蟲防護：播放中定期 pause/resume 保活
   S.shadow.ka = setInterval(()=>{
@@ -2122,7 +2164,7 @@ function beginRepeat(sent){
   setTimeout(()=>{
     if (!S.running || S.speaking || S.shadow.phase!=="repeat") return;
     try{ S.rec.start(); }catch(e){}
-  }, 300);
+  }, 200);
   bumpShadowTimer(true);
 }
 /* 對方（或旁白）的台詞：系統用該角色的聲音說完，自動輪到下一句 */
