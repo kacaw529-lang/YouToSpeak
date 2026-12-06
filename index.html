@@ -4837,6 +4837,7 @@ Blanks: exactly ${o.gaps} blanks, at most one per sentence, never in the first s
 - 句型: fixed sentence patterns (not only ... but also, so ... that, it is ... that)
 - 詞彙: word meaning in context
 For each blank:
+- "en" is always the COMPLETE sentence with the answer written in (never "___" or any blank mark); the app hides the answer itself.
 - "answer": the exact words as they appear in that sentence (1-4 words, same spelling and capitalization).
 - "options": 4 choices including the answer, all the same part of speech or grammatical form, as in real GSAT items. Exactly ONE option may be correct in this context: check every distractor and make sure it is clearly wrong here in grammar or meaning.
 - "type": one of 文法, 搭配, 轉折, 片語, 句型, 詞彙.
@@ -4855,7 +4856,7 @@ Rules, exactly as in the real GSAT:
 - Each answer is ONE word, written in the exact form the sentence needs (e.g. "attracts", "recommended").
 - Mix parts of speech so grammar clues matter: include nouns, verbs, adjectives and at least one adverb. As in recent GSATs, include one word that can be a noun or a verb in the same form (e.g. appeal, pride, influence) and one past or present participle used like an adjective, so the student must decide the part of speech from the blank.
 - All answers are different. Each answer fits exactly ONE blank: check that no answer could also fit another blank naturally.
-For each blank: "answer" (exact word in the sentence), "pos" (n./v./adj./adv.), "why".
+For each blank: "answer" (exact word in the sentence), "pos" (n./v./adj./adv.), "why". "en" is always the COMPLETE sentence with the answer written in (never "___" or any blank mark); the app hides the answer itself.
 ${QT_JSON_TAIL}
 Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"targets":[],"blanks":[{"answer":"...","pos":"adj.","why":"..."}]}],"vocab":[],"patterns":[]}
 Set "para": true on the first sentence of each new paragraph.`;
@@ -4867,7 +4868,7 @@ Passage: exactly ${o.turns} sentences in 4 paragraphs of 3-4 sentences each, abo
 Remove exactly 4 sentences as blanks, as in the real GSAT:
 - Never remove the first sentence of the passage; at most one removed sentence per paragraph.
 - Each removed sentence must be recoverable from clear cohesion clues. Do not rely only on transition words and pronouns: as in the 115 GSAT, also use key ideas that are introduced or developed in the next sentence, a topic sentence followed by its examples, time order, cause and effect, or contrast.
-- Mark each removed sentence with "blank": true and give "why" naming the clue words before and after it.
+- Mark each removed sentence with "blank": true and give "why" naming the clue words before and after it. Its "en" is the full removed sentence itself (never "___" or empty); the app hides it.
 Also write ONE distractor sentence: on the same topic, in the same style and using some of the same key words so that it looks possible at first, but it must NOT fit any of the 4 blanks (check each blank: it must break the coherence).
 ${QT_JSON_TAIL}
 Shape: {"title":"short Traditional Chinese title","items":[{"en":"...","zh":"...","para":false,"blank":false,"why":"","targets":[]}],"distractor":{"en":"...","zh":"..."},"vocab":[],"patterns":[]}
@@ -4934,9 +4935,9 @@ Return only JSON: {"title":"short Traditional Chinese title","task":"...","parag
 }
 /* 驗證：至少兩段、每段兩句以上；句首必須真的是該句開頭（否則取前三個字）；造句題沿用中譯英的評分點驗證 */
 function validEssay(d){
-  if (!d || !Array.isArray(d.paragraphs)) return null;
+  if (!d || !Array.isArray(d.paragraphs)){ genWhy = "AI 沒有給範文"; return null; }
   const task = String(d.task || "").trim();
-  if (!task) return null;
+  if (!task){ genWhy = "AI 沒有給作文題目"; return null; }
   const turns = [];
   let paras = 0;
   d.paragraphs.slice(0, 3).forEach(p=>{
@@ -4954,7 +4955,7 @@ function validEssay(d){
         tw: Array.isArray(x.targets) ? x.targets.map(v=>String(v).trim()).filter(Boolean).slice(0,4) : []});
     });
   });
-  if (paras < 2 || turns.length < 6) return null;
+  if (paras < 2 || turns.length < 6){ genWhy = `範文只有 ${paras} 段、${turns.length} 句`; return null; }
   const pats = (Array.isArray(d.patterns) ? d.patterns : []).filter(x=> x && String(x.p||"").trim()).slice(0, 6)
     .map(x=>({p: String(x.p).trim(), zh: String(x.zh || "").trim()}));
   const dd = Array.isArray(d.drills) ? d.drills : [];
@@ -5061,7 +5062,7 @@ If the images contain no reading passage, return {"paragraphs":[]}.
 Return only JSON in this shape (add "source" to every question): ${RD_JSON_SHAPE}`;
 /* 驗證：證據句用原文比對回文章中的句子；答案、選項、填充原字都要合理，不合格的題目剔除 */
 function validReading(d, rt, fromScan){
-  if (!d || !Array.isArray(d.paragraphs)) return null;
+  if (!d || !Array.isArray(d.paragraphs)){ genWhy = "AI 沒有給文章"; return null; }
   const turns = [];
   let pi = 0;
   d.paragraphs.forEach(p=>{
@@ -5117,15 +5118,19 @@ function validReading(d, rt, fromScan){
         return {ans, base: String((b && b.base) || "").trim()};
       }).filter(b=> b.ans.length).slice(0, 4);
       if (!q.blanks.length){ drop("沒有填充答案"); return; }
-      if (!fromScan && q.blanks.some(b=> !inPassage(b.base || b.ans[0]))){ drop("填充的字不在文章中"); return; }
+      if (!fromScan && q.blanks.some(b=> !(b.base && inPassage(b.base)) && !b.ans.some(inPassage))){ drop("填充的字不在文章中"); return; }
     } else {
       q.ans = (Array.isArray(x.answers) ? x.answers : [x.answers || x.answer]).map(v=> String(v||"").trim()).filter(Boolean);
       if (!q.ans.length){ drop("沒有簡答答案"); return; }
-      if (!fromScan && !inPassage(q.ans[0])){ drop("簡答答案不是文章原文"); return; }
+      if (!fromScan){
+        const k = q.ans.findIndex(a=> inPassage(a));          // 第一個答案不是原文時，改用其他可接受答案中是原文的
+        if (k < 0){ drop("簡答答案不是文章原文"); return; }
+        q.ans.unshift(q.ans.splice(k, 1)[0]);
+      }
     }
     qs.push(q);
   });
-  if (qs.length < (fromScan ? 1 : 3)) return null;
+  if (qs.length < (fromScan ? 1 : rt === "mix" ? 2 : 3)){ genWhy = `可用的題目只有 ${qs.length} 題` + (dropped.length ? `；${dropped.join("、")}` : ""); return null; }
   const gloss = (Array.isArray(d.gloss) ? d.gloss : []).filter(v=> v && String(v.word||"").trim() && inPassage(String(v.word))).slice(0, 12)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:""}));
   const rtype = qs.some(q=> q.type !== "single") ? "mix" : (rt === "mix" && !fromScan ? "mix" : "read");
@@ -5220,7 +5225,7 @@ function validTrans(d, want, minItems){
     turns.push({spk: null, en, zh, alt: String(t.alt || "").trim(), pts, para: turns.length > 0 && turns.length % 2 === 0,
       tw: Array.isArray(t.targets) ? t.targets.map(x=>String(x).trim()).filter(Boolean).slice(0,4) : []});
   });
-  if (turns.length < (minItems || 2)) return null;
+  if (turns.length < (minItems || 2)){ genWhy = `可用的題目只有 ${turns.length} 題（評分點對不上參考譯文）`; return null; }
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
   return {title: String(d.title || "中譯英練習").trim(), kind: "article", qtype: "trans", turns, vocab, pats: pats.slice(0, 8),
@@ -5249,13 +5254,14 @@ Every item has exactly one entry in "blanks", and its "answer" appears word for 
 }
 const POS_NAME = {"n":"名詞","v":"動詞","adj":"形容詞","adv":"副詞"};
 function shuffled(a){ const b = a.slice(); for (let i=b.length-1; i>0; i--){ const j = Math.floor(Math.random()*(i+1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
+var genWhy = "";        // 驗證失敗的原因，顯示在「生成失敗」訊息裡
 const BLANK_MARK = /_{2,}|＿{2,}|\(\s*\)|（\s*）|\[\s*\]/;
 /* 驗證 AI 回傳：答案必須真的出現在句子裡、選項含正解且不重複；不合格的空格直接剔除 */
 function validQt(d, qt, wantGaps){
-  validQt.why = "";
+  genWhy = "";
   if (!d || !Array.isArray(d.items)) return null;
   const items = d.items.filter(t=> t && String(t.en||"").trim());
-  if (items.length < 4){ validQt.why = `AI 只回傳 ${items.length} 句`; return null; }
+  if (items.length < 4){ genWhy = `AI 只回傳 ${items.length} 句`; return null; }
   const bank = [], dropped = [];
   const turns = items.map((t,i)=>{
     const en = String(t.en).trim();
@@ -5264,7 +5270,7 @@ function validQt(d, qt, wantGaps){
     let enN = " " + tokNorms(en).join(" ") + " ";
     const why = x=> String(x||"").trim();
     if (qt === "struct"){
-      if (t.blank && i > 0 && bank.length < 4){ row.gaps.push({a: en, o: null, t: "篇章", y: why(t.why)}); bank.push(en); }
+      if (t.blank && i > 0 && bank.length < 4 && !BLANK_MARK.test(en) && en.split(/\s+/).length >= 4){ row.gaps.push({a: en, o: null, t: "篇章", y: why(t.why)}); bank.push(en); }
       return row;
     }
     (Array.isArray(t.blanks) ? t.blanks : []).slice(0,1).forEach(b=>{
@@ -5298,11 +5304,11 @@ function validQt(d, qt, wantGaps){
   let distractorZh = "";
   if (qt === "struct"){
     const ds = d.distractor && String(d.distractor.en||"").trim();
-    if (!ds) return null;
+    if (!ds){ genWhy = "AI 沒有給干擾選項句"; return null; }
     bank.push(ds); distractorZh = String(d.distractor.zh||"").trim();
   }
   const n = turns.reduce((k,r)=> k + r.gaps.length, 0);
-  if (n < 3){ validQt.why = `AI 出的題目有 ${dropped.length} 題答案對不上句子，只剩 ${n} 題可用`; return null; }
+  if (n < 3){ genWhy = `AI 出的題目有 ${dropped.length} 題答案對不上句子，只剩 ${n} 題可用`; return null; }
   const vocab = (Array.isArray(d.vocab) ? d.vocab : []).filter(v=> v && String(v.word||"").trim()).slice(0,24)
     .map(v=>({w:String(v.word).trim(), pos:String(v.pos||"").trim(), zh:String(v.zh||"").trim(), use:String(v.use||"").trim()}));
   return {title: String(d.title||QT_NAME[qt]).trim(), kind:"article", qtype: qt, turns, vocab, pats: [],
@@ -6195,13 +6201,13 @@ $("btnDlgGen").onclick = async ()=>{
     let raw;
     try{ raw = JSON.parse(text.replace(/```json|```/g,"").trim()); }
     catch(e){ throw new Error(text.trim() ? "AI 回傳的內容不完整（可能太長被截斷），請再生成一次" : "AI 沒有回傳內容，請再生成一次"); }
-    validQt.why = "";
+    genWhy = "";
     const d = (qt === "read" || qt === "mix") ? validReading(raw, qt, false)
             : qt === "essay" ? validEssay(raw)
             : qt === "trans" ? validTrans(raw, opts.turns)
             : qt ? validQt(raw, qt, qt === "struct" ? 4 : (parseInt($("gsGaps").value,10) || 5))
             : gsat ? validGsat(raw, fmt) : validDialog(raw);
-    if (!d) throw new Error("AI 回傳的格式不完整" + (validQt.why ? `（${validQt.why}）` : "") + "，請再生成一次");
+    if (!d) throw new Error("AI 回傳的格式不完整" + (genWhy ? `（${genWhy}）` : "") + "，請再生成一次");
     if (gsat && words.length && !((qt === "fill" || qt === "lex") && words.length > d.got)) d.missing = missingWords(words, d.turns);
     dlgDraft = d;
     renderDlgPreview(d);
