@@ -546,6 +546,15 @@ button.mini{padding:3px 10px;font-size:.8rem;border-radius:8px}
 #pasteArea:focus{outline:3px solid var(--hl);border-color:transparent}
 @media (prefers-reduced-motion:reduce){.lcard .chev{transition:none}}
 footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink-soft)}
+/* ===== 版面：窄螢幕照原本順序；寬螢幕（筆電）左課文、右側欄 ===== */
+#side{display:contents}
+#levelBar{order:-4} #vocabBox{order:-3} #bankBox{order:-2} #essayBox{order:-1}
+#readerCard{order:0} #readBox{order:1} #rdTimer{order:2} #controls{order:3}
+#kbdHint{display:none}
+.kbd-help table{border-collapse:collapse;width:100%;font-size:.92rem;margin-top:6px}
+.kbd-help td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.kbd-help td:first-child{white-space:nowrap;width:1%}
+.kbd-help kbd{display:inline-block;min-width:1.6em;text-align:center;font-family:var(--body);font-size:.82rem;font-weight:700;padding:1px 7px;border:1px solid #C9D3DE;border-bottom-width:2px;border-radius:6px;background:#F7F9FB;margin:1px 2px}
 @media (max-width:640px){
   /* 頁首：標題一行、按鈕一列可左右滑動，常用的排前面 */
   header{padding:10px 12px;gap:8px}
@@ -616,6 +625,70 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
   .es-foot .rc-actions button{padding:7px 8px;font-size:.84rem}
   .gopts{font-size:.68em}
 }
+/* ===== 筆電與桌機（寬 1100px 以上） ===== */
+@media (min-width:1100px){
+  main{padding:14px 20px 10px;gap:12px}
+  #notice,#hwBanner,#settings{width:100%;max-width:1440px}
+  #practice{
+    max-width:1440px;display:grid;grid-template-columns:minmax(0,1fr) 360px;
+    grid-template-rows:auto minmax(0,1fr);column-gap:18px;row-gap:10px;align-items:stretch;
+    height:max(480px, calc(100vh - var(--hdrH, 96px) - var(--ftrH, 0px) - 26px));
+  }
+  #levelBar{grid-column:1;grid-row:1}
+  #readerCard{grid-column:1;grid-row:2;min-height:0;height:100%}
+  #reader{max-height:none;min-height:0;flex:1;overflow-y:auto;
+    font-size:1.6rem;line-height:1.85;padding:22px 32px}
+  .sent{margin:0 0 12px}
+  #side{grid-column:2;grid-row:1 / -1;display:flex;flex-direction:column;gap:12px;
+    min-height:0;overflow-y:auto;padding:0 2px 6px;scrollbar-width:thin}
+  #side > *{flex:none}
+  #controls{order:1} #essayBox{order:2} #bankBox{order:3} #readBox{order:4} #vocabBox{order:5} #kbdHint{order:6}
+  /* 側欄裡的控制列：一欄排好，常用的在上面 */
+  #side #controls{padding:12px 14px;gap:8px}
+  #side #modeSeg{width:100%;display:flex}
+  #side #modeSeg .seg{flex:1;padding:8px 4px;white-space:nowrap;font-size:.84rem}
+  #side #roleSeg{width:100%}
+  #side #btnStart{flex:1 1 100%;order:-1;padding:11px;font-size:1.05rem}
+  #side #btnBlind,#side #btnHear,#side #btnVoice,#side #btnSkip,#side #btnReset{flex:1 1 calc(50% - 8px);min-width:0;padding:8px 6px;font-size:.86rem;white-space:nowrap}
+  #side #liveText{flex:1 1 calc(100% - 30px);min-width:0;white-space:normal;line-height:1.5}
+  #side #gapFb,#side #transBar,#side #stats{flex:1 1 100%;min-width:0}
+  #side #transBar{flex-wrap:wrap}
+  #side #transInput{flex:1 1 100%;min-width:0}
+  #side #transBar button{flex:1 1 auto}
+  #side #bankBox .bank-item{font-size:.86rem}
+  #kbdHint{display:block;font-size:.76rem;color:var(--ink-soft);line-height:1.7;padding:2px 4px;cursor:help}
+  #kbdHint b{color:var(--ink);font-weight:700}
+  /* 閱讀測驗：作答時文章在左、題目在右，各自捲動 */
+  body.rd-quiz #practice{grid-template-columns:minmax(0,1fr) minmax(400px,.95fr)}
+  body.rd-s1 #practice{grid-template-columns:minmax(0,1fr)}
+  body.rd-s1 #side{grid-column:1;max-width:900px;width:100%;justify-self:center}
+  body.rd-quiz #readBox{padding:14px 16px}
+  /* 頁首精簡成一行（1200px 以上放得下） */
+  /* 作文打草稿：左邊題目與骨架、右邊草稿 */
+  .es-card{max-width:1180px;width:calc(100vw - 48px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);column-gap:24px;align-items:start}
+  .es-card > h2,.es-card > .steps{grid-column:1 / -1}
+  .es-card > .es-lab{grid-column:1;grid-row:3}
+  .es-card #esFrameWrap{grid-column:1;grid-row:4;max-height:44vh;overflow-y:auto}
+  .es-card #esFb{grid-column:1 / -1;grid-row:6}
+  .es-card #esText{grid-column:2;grid-row:3 / span 2;min-height:300px;height:100%;font-size:1rem;line-height:1.75}
+  .es-card .es-foot{grid-column:2;grid-row:5;position:static;margin-bottom:0}
+}
+@media (min-width:1100px){
+  header{flex-wrap:nowrap;padding:8px 18px;gap:14px}
+  .logo{flex:none}
+  .logo small{display:none}
+  .logo h1{font-size:1.08rem;white-space:nowrap}
+  .spacer{display:none}
+  .tools.flow{width:auto;flex:1 1 auto;flex-wrap:nowrap;justify-content:center;order:1;gap:8px}
+  .tg-mid,.tg-mid + .tarrow{display:none}
+  .tools.flow .tbtns button{padding:6px 11px;font-size:.88rem}
+  #btnSettings{order:2;flex:none}
+}
+@media (min-width:1100px) and (max-width:1199px){
+  .logo h1{font-size:0}                 /* 窄筆電：只留 Read Aloud 標誌，頁首才放得進一行 */
+  .logo h1 .mark{font-size:1.02rem}
+}
+@media (min-width:1100px) and (hover:none){ #kbdHint{display:none} }
 </style>
 </head>
 <body>
@@ -780,11 +853,8 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
     </div>
   </section>
 
-  <section class="stage">
+  <section class="stage" id="practice">
     <div id="levelBar" hidden></div>
-    <div id="vocabBox" hidden></div>
-    <div id="bankBox" hidden></div>
-    <div id="essayBox" hidden></div>
     <div id="readerCard">
       <div id="progressTrack"><div id="progressFill"></div></div>
       <div id="reader" tabindex="0">
@@ -796,32 +866,37 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
         </div>
       </div>
     </div>
-
-    <div id="readBox" hidden></div>
+    <aside id="side" aria-label="練習控制">
+      <div id="controls">
+        <div id="modeSeg">
+          <button class="seg on" data-m="word">🎯 逐詞挑戰</button>
+          <button class="seg" data-m="shadow">🗣 影子跟讀</button>
+          <button class="seg" data-m="dialog" id="segDialog" disabled title="載入對話稿（如 Amy: Hello!）或用「💬 情境對話」生成後可使用">💬 對話演練</button>
+        </div>
+        <div id="roleSeg" hidden></div>
+        <button id="btnBlind" hidden title="隱藏尚未唸完的英文，只靠耳朵跟讀">🙈 盲聽挑戰</button>
+        <button id="btnStart" class="primary" disabled>▶ 開始練習</button>
+        <button id="btnHear" disabled>🔊 聽這個詞</button>
+        <button id="btnVoice" title="切換示範發音的聲音">👩 女聲</button>
+        <button id="btnSkip" disabled>⏭ 跳過此詞</button>
+        <button id="btnReset" class="danger-ghost" disabled>↺ 重新開始</button>
+        <div id="micDot" title="麥克風狀態"></div>
+        <div id="liveText">辨識結果會顯示在這裡</div>
+        <div id="gapFb" class="gapfb" hidden></div>
+        <div id="transBar" hidden>
+          <input id="transInput" type="text" placeholder="⌨️ 或打字作答（會檢查拼字）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+          <button id="btnTransDone" class="primary" title="說完整句後按這裡對答案">✔ 說完了</button>
+          <button id="btnTransAI" hidden title="用 Gemini 依學測評分方式再看一次">🤖 請 AI 看看</button>
+        </div>
+        <div id="stats"></div>
+      </div>
+      <div id="essayBox" hidden></div>
+      <div id="bankBox" hidden></div>
+      <div id="readBox" hidden></div>
+      <div id="vocabBox" hidden></div>
+      <div id="kbdHint" title="按 ? 看全部快捷鍵">⌨️ <b>空白鍵</b> 開始／暫停・<b>A–J</b> 選答案・<b>R</b> 重聽・<b>S</b> 跳過・<b>?</b> 說明</div>
+    </aside>
     <div id="rdTimer" hidden></div>
-    <div id="controls">
-      <div id="modeSeg">
-        <button class="seg on" data-m="word">🎯 逐詞挑戰</button>
-        <button class="seg" data-m="shadow">🗣 影子跟讀</button>
-        <button class="seg" data-m="dialog" id="segDialog" disabled title="載入對話稿（如 Amy: Hello!）或用「💬 情境對話」生成後可使用">💬 對話演練</button>
-      </div>
-      <div id="roleSeg" hidden></div>
-      <button id="btnBlind" hidden title="隱藏尚未唸完的英文，只靠耳朵跟讀">🙈 盲聽挑戰</button>
-      <button id="btnStart" class="primary" disabled>▶ 開始練習</button>
-      <button id="btnHear" disabled>🔊 聽這個詞</button>
-      <button id="btnVoice" title="切換示範發音的聲音">👩 女聲</button>
-      <button id="btnSkip" disabled>⏭ 跳過此詞</button>
-      <button id="btnReset" class="danger-ghost" disabled>↺ 重新開始</button>
-      <div id="micDot" title="麥克風狀態"></div>
-      <div id="liveText">辨識結果會顯示在這裡</div>
-      <div id="gapFb" class="gapfb" hidden></div>
-      <div id="transBar" hidden>
-        <input id="transInput" type="text" placeholder="⌨️ 或打字作答（會檢查拼字）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-        <button id="btnTransDone" class="primary" title="說完整句後按這裡對答案">✔ 說完了</button>
-        <button id="btnTransAI" hidden title="用 Gemini 依學測評分方式再看一次">🤖 請 AI 看看</button>
-      </div>
-      <div id="stats"></div>
-    </div>
   </section>
 </main>
 
@@ -1046,7 +1121,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
 <div id="essayOverlay" class="modal-bg">
   <div class="modal-card dlg-card es-card">
     <h2>✍️ 作文打草稿</h2>
-    <div class="steps">先求<b>寫滿 120 字、分兩段、每段第一句就回答題目</b>，基本分就拿得到。可以用說的打草稿，再打字修改；點下方骨架的句首，可以直接插入。</div>
+    <div class="steps">先求<b>寫滿 120 字、分兩段、每段第一句就回答題目</b>，基本分就拿得到。可以用說的打草稿，再打字修改；點骨架的句首，可以直接插入。</div>
     <label class="es-lab">題目（也可以貼上歷屆學測題目）<textarea id="esTask" rows="3"></textarea></label>
     <details id="esFrameWrap" open><summary>🦴 寫作骨架（點一下插入句首）</summary><div id="esFrame"></div></details>
     <textarea id="esText" rows="8" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="在這裡寫草稿。按 Enter 換段（學測作文通常寫兩段）。&#10;用說的打草稿時，說完一句記得補上句號。"></textarea>
@@ -2673,7 +2748,7 @@ function gapSkip(g){
 function blankText(g){
   if (g.shown) return g.ans;
   if (g.hint && !gapUsesOptions(g)) return hintText(g);
-  if (g.sentence) return `(${g.num}) 點選下面的句子（也可以唸出來）`;
+  if (g.sentence) return `(${g.num}) 點選句子作答（也可以唸出來）`;
   return "    ";
 }
 function renderBank(){
@@ -2902,7 +2977,7 @@ function transCheck(g, typedText){
   const buf = typed ? xToks(typedText) : S.gapBuf.slice();
   const said = typed ? String(typedText).trim() : (S.transSaid || "").trim();
   if (!buf.length){
-    gapSay(typed ? "請先輸入你的英文翻譯。" : (S.running ? "還沒聽到你的翻譯。把整句英文說出來，或在下方打字作答。" : "按「▶ 開始練習」用說的作答，或在下方打字作答。"));
+    gapSay(typed ? "請先輸入你的英文翻譯。" : (S.running ? "還沒聽到你的翻譯。把整句英文說出來，或在打字框作答。" : "按「▶ 開始練習」用說的作答，或在打字框作答。"));
     return;
   }
   S.gapBuf = []; S.transSaid = ""; g.live = null;
@@ -2971,7 +3046,7 @@ function finishSoon(){
 function transBlank(g){
   if (g.shown) return g.ans;
   if (g.hint) return "🎤 再說一次整句（提示在上方的紅色標籤）";
-  return "🎤 說出英文翻譯，說完按「✔ 說完了」；也可以在下方打字";
+  return "🎤 說出英文翻譯，說完按「✔ 說完了」；也可以在打字框作答";
 }
 function paintTrans(g, m){
   if (g.el){
@@ -3761,6 +3836,68 @@ function saveReadingTxt(d){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=> URL.revokeObjectURL(a.href), 2000);
 }
+/* ===================== 筆電：頁首高度、鍵盤快捷鍵 ===================== */
+function setHdrH(){
+  const h = document.querySelector("header"), f = document.querySelector("footer"), st = document.documentElement.style;
+  if (h) st.setProperty("--hdrH", h.offsetHeight + "px");
+  if (f) st.setProperty("--ftrH", f.offsetHeight + "px");
+}
+setHdrH();
+window.addEventListener("resize", setHdrH);
+try{ new ResizeObserver(setHdrH).observe(document.querySelector("header")); }catch(e){}
+function kbdTyping(e){ const t = e.target; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); }
+function kbdModalOpen(){ return !!document.querySelector(".modal-bg.show, #overlay.show"); }
+function kbdHelpEl(){
+  let m = document.getElementById("kbdOverlay");
+  if (m) return m;
+  m = document.createElement("div");
+  m.id = "kbdOverlay"; m.className = "modal-bg";
+  m.innerHTML = `<div class="modal-card kbd-help" role="dialog" aria-label="鍵盤快捷鍵">
+    <h2>⌨️ 鍵盤快捷鍵</h2>
+    <table>
+      <tr><td><kbd>空白鍵</kbd></td><td>開始／暫停練習</td></tr>
+      <tr><td><kbd>A</kbd>～<kbd>J</kbd></td><td>選答案：填進目前這一格（詞彙題、綜合測驗 A～D，篇章結構 A～E，文意選填 A～J）</td></tr>
+      <tr><td><kbd>R</kbd></td><td>重聽：聽這個詞（影子跟讀時聽這句）</td></tr>
+      <tr><td><kbd>S</kbd></td><td>跳過這個詞（或這句）</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>中譯英打字作答時：對答案</td></tr>
+      <tr><td><kbd>?</kbd></td><td>打開／關閉這個說明</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>關閉說明、難字小框</td></tr>
+    </table>
+    <div class="hw-note">在輸入框裡打字時，快捷鍵不會作用。</div>
+    <div class="rc-actions"><button type="button" id="btnKbdClose" class="primary">知道了</button></div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener("click", e=>{ if (e.target === m) m.classList.remove("show"); });
+  m.querySelector("#btnKbdClose").onclick = ()=> m.classList.remove("show");
+  return m;
+}
+function toggleKbdHelp(force){ const m = kbdHelpEl(); m.classList.toggle("show", force != null ? force : !m.classList.contains("show")); }
+$("kbdHint").onclick = ()=> toggleKbdHelp(true);
+let kbdSpaceDown = false;
+document.addEventListener("keydown", e=>{
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.key === "Escape"){ const m = document.getElementById("kbdOverlay"); if (m) m.classList.remove("show"); return; }
+  if (kbdTyping(e)) return;
+  if (e.key === "?"){ e.preventDefault(); toggleKbdHelp(); return; }
+  if (kbdModalOpen()) return;
+  if (document.body.classList.contains("rd-quiz")) return;            // 閱讀作答步驟用滑鼠點題目
+  if (e.key === " " || e.code === "Space"){
+    if (!btnStart.disabled){ e.preventDefault(); kbdSpaceDown = true; btnStart.click(); }
+    return;
+  }
+  const k = (e.key || "").toLowerCase();
+  if (k === "r"){ if (!btnHear.disabled){ e.preventDefault(); btnHear.click(); } return; }
+  if (k === "s"){ if (!btnSkip.disabled){ e.preventDefault(); btnSkip.click(); } return; }
+  if (/^[a-j]$/.test(k) && gapsOn()){
+    const g = tapTarget();
+    if (!g || !gapUsesOptions(g)) return;
+    const i = k.charCodeAt(0) - 97, n = g.inline ? g.opts.length : S.bank.length;
+    if (i < n){ e.preventDefault(); tapOption(g, i); }
+  }
+});
+document.addEventListener("keyup", e=>{       // 空白鍵放開時，別讓焦點所在的按鈕再被按一次
+  if ((e.key === " " || e.code === "Space") && kbdSpaceDown){ e.preventDefault(); kbdSpaceDown = false; }
+});
 /* ===================== 存成練習稿＋錯題本 =====================
    存成練習稿：目前載入的任何教材都能存成 TXT，用「匯入教材」讀回。
    錯題本：學測題型練完後，答錯、看了答案或跳過的題目自動收進 localStorage；重做答對就移出。
