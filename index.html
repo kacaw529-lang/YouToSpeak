@@ -704,10 +704,10 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
     <div class="setting">
       <label for="genModel">AI 出題模型</label>
       <select id="genModel" style="max-width:100%">
-        <option value="quality" selected>品質優先（3.8 Flash）</option>
-        <option value="lite">速度與額度優先（Flash-Lite）</option>
+        <option value="lite" selected>速度優先（Flash-Lite）</option>
+        <option value="quality">品質優先（3.8 Flash，較慢）</option>
       </select>
-      <div class="hint">影響「出題」與「作文 AI 批改」。品質優先：Gemini 3.8 Flash，每天約 20 次，選項比較不會出現兩個都說得通的情形，但較慢；用完會自動改用 Flash-Lite（每天約 500 次）。讀取單字表、拍照匯入、中譯英複判一律用 Flash-Lite，不佔用品質優先的次數。</div>
+      <div class="hint">預設「速度優先」：出題用 Flash-Lite（每天約 500 次），通常幾秒就好。品質優先改用 Gemini 3.8 Flash（每天約 20 次、每分鐘只有幾次），常要等待或重試，時間緊時不建議。作文 AI 批改一律先試 3.8 Flash（判斷品質最重要），忙碌時馬上改用 Flash-Lite。</div>
     </div>
     <div class="setting">
       <label for="batchMax">讀取單字表：每批最多幾個字</label>
@@ -3378,7 +3378,7 @@ async function esJudge(){
   say("🤖 AI 依學測評分方式（內容、組織、文法句構、字彙拼字）批改中…");
   try{
     const data = await geminiCall(key, buildEssayJudgePrompt($("esTask").value.trim(), text, n),
-      sec=> say(`AI 忙碌中，${sec} 秒後自動重試…`), {temperature: 0.2, json: true, tier: "gen"});
+      sec=> say(`AI 忙碌中，${sec} 秒後自動重試…`), {temperature: 0.2, json: true, tier: "judge"});
     const raw = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
     const fb = cleanEsFb(JSON.parse(raw.replace(/```json|```/g,"").trim()));
     renderEsFb(fb, todayTW());
@@ -4789,7 +4789,7 @@ const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini
 let geminiModel = ""; // 本次會話記住可用的模型（一般用途）
 /* 出題與作文批改：品質優先時先用 3.8 Flash（每天約 20 次），用完或忙碌自動改用 Flash-Lite */
 const GEMINI_QUALITY = ["gemini-3.8-flash"];
-function genQuality(){ const el = document.getElementById("genModel"); return !el || el.value !== "lite"; }
+function genQuality(){ const el = document.getElementById("genModel"); return !!el && el.value === "quality"; }
 /* 額度以美西時間的日期計算（每天美西午夜重置＝台灣下午 4 點，夏令時間下午 3 點） */
 function pacificDay(d){ return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(d || new Date()); }
 const QUOTA_KEY = "readaloud:quotaOut";
@@ -4801,7 +4801,8 @@ const geminiBusy = {};
 async function geminiCall(key, prompt, onWait, opts){
   opts = opts || {};
   const out = quotaOut();
-  const gen = opts.tier === "gen" && genQuality();
+  // 出題：依設定（預設 Flash-Lite，快）；作文批改：一律先試 3.8 Flash（一週一兩次、判斷品質最重要），忙碌就馬上改用 Flash-Lite
+  const gen = (opts.tier === "gen" && genQuality()) || opts.tier === "judge";
   const models = (gen ? GEMINI_QUALITY.concat(GEMINI_MODELS.filter(m=> !GEMINI_QUALITY.includes(m)))   // 出題：每次依品質順序（不沿用一般用途記住的模型）
     : geminiModel ? [geminiModel].concat(GEMINI_MODELS.filter(m=> m !== geminiModel)) : GEMINI_MODELS).filter(m=> !out.includes(m));
   if (!models.length) throw new Error("今天所有模型的免費額度都用完了（每天台灣時間下午 4 點重置，夏令時間下午 3 點）。");
