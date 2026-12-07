@@ -4795,6 +4795,9 @@ function pacificDay(d){ return new Intl.DateTimeFormat("en-CA",{timeZone:"Americ
 const QUOTA_KEY = "readaloud:quotaOut";
 function quotaOut(){ try{ const o = JSON.parse(localStorage.getItem(QUOTA_KEY) || "{}"); return o.day === pacificDay() ? (o.models || []) : []; }catch(e){ return []; } }
 function markQuotaOut(model){ const m = quotaOut(); if (!m.includes(model)) m.push(model); try{ localStorage.setItem(QUOTA_KEY, JSON.stringify({day: pacificDay(), models: m})); }catch(e){} }
+/* 暫時忙碌的模型（429 每分鐘上限、5xx）：10 分鐘內先跳過，避免每次都卡在同一個模型等待 */
+const BUSY_MS = 10 * 60 * 1000;
+const geminiBusy = {};
 async function geminiCall(key, prompt, onWait, opts){
   opts = opts || {};
   const out = quotaOut();
@@ -4802,12 +4805,17 @@ async function geminiCall(key, prompt, onWait, opts){
   const models = (gen ? GEMINI_QUALITY.concat(GEMINI_MODELS.filter(m=> !GEMINI_QUALITY.includes(m)))   // 出題：每次依品質順序（不沿用一般用途記住的模型）
     : geminiModel ? [geminiModel].concat(GEMINI_MODELS.filter(m=> m !== geminiModel)) : GEMINI_MODELS).filter(m=> !out.includes(m));
   if (!models.length) throw new Error("今天所有模型的免費額度都用完了（每天台灣時間下午 4 點重置，夏令時間下午 3 點）。");
+  // 忙碌中的模型排到最後（全部都忙時仍照原順序試）
+  const now = Date.now();
+  models.sort((x,y)=> ((geminiBusy[x] || 0) > now) - ((geminiBusy[y] || 0) > now));
   let dailyOut = 0;
   let lastMsg = "未知錯誤";
-  for (const model of models){
+  for (let mi=0; mi<models.length; mi++){
+    const model = models[mi], last = mi === models.length - 1;
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model
               + ":generateContent?key=" + encodeURIComponent(key);
-    const waits = [5000, 15000, 35000]; // 指數退避
+    // 還有別的模型可換：只短暫重試一次就換；最後一個模型才完整退避等待
+    const waits = last ? [5000, 15000, 35000] : [3000];
     for (let a=0; a<=waits.length; a++){
       const res = await fetch(url, {
         method:"POST", headers:{"Content-Type":"application/json"},
@@ -4817,6 +4825,7 @@ async function geminiCall(key, prompt, onWait, opts){
           opts.json ? {responseMimeType:"application/json"} : {})})
       });
       if (res.ok){
+        delete geminiBusy[model];
         if (!gen) geminiModel = model;
         const data = await res.json();
         try{ Object.defineProperty(data, "_model", {value: model, enumerable: false, configurable: true}); }catch(e){}
@@ -4825,25 +4834,27 @@ async function geminiCall(key, prompt, onWait, opts){
       let body=""; try{ body = await res.text(); }catch(e){}
       if (res.status===404){ lastMsg = "模型 "+model+" 不可用"; break; } // 換下一個模型
       if (res.status===429){
-        if (/PerDay|per day|daily/i.test(body)){
+        if (/PerDay|per day|daily/i.test(body) || /limit\W{0,3}0\b/i.test(body)){   // 今日用完，或這個專案的免費層沒有此模型（limit: 0）
           markQuotaOut(model); dailyOut++;                     // 這個模型今天用完了：換下一個
           if (geminiModel === model) geminiModel = "";
           lastMsg = "今天所有模型的免費額度都用完了（每天台灣時間下午 4 點重置，夏令時間下午 3 點）。";
           break;
         }
-        if (a < waits.length){
-          let w = waits[a];
-          const md = body.match(/retryDelay[^0-9]*(\d+)/i); // 伺服器建議的等待秒數
-          if (md) w = Math.max(w, (parseInt(md[1],10)+1)*1000);
+        let w = a < waits.length ? waits[a] : 0;
+        const md = body.match(/retryDelay[^0-9]*(\d+)/i); // 伺服器建議的等待秒數
+        if (md) w = Math.max(w, (parseInt(md[1],10)+1)*1000);
+        if (a < waits.length && (last || w <= 5000)){           // 等太久又有別的模型可換：直接換
           onWait && onWait(Math.round(w/1000));
           await sleep(w);
           continue;
         }
+        if (!last) geminiBusy[model] = Date.now() + BUSY_MS;
         lastMsg = "請求頻率超過免費層限制（429），多次自動重試後仍未成功。請稍等一分鐘再按一次。";
         break;                                                   // 換下一個模型（各模型額度分開計算）
       }
       if (res.status>=500){
         if (a < waits.length){ onWait && onWait(Math.round(waits[a]/1000)); await sleep(waits[a]); continue; }
+        if (!last) geminiBusy[model] = Date.now() + BUSY_MS;
         lastMsg = `Google 的 AI 伺服器忙碌中（HTTP ${res.status}），換了模型也沒成功。請過幾分鐘再試。`;
         break;                                                   // 換下一個模型
       }
