@@ -546,10 +546,33 @@ button.mini{padding:3px 10px;font-size:.8rem;border-radius:8px}
 #pasteArea:focus{outline:3px solid var(--hl);border-color:transparent}
 @media (prefers-reduced-motion:reduce){.lcard .chev{transition:none}}
 footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink-soft)}
+/* 解題教練 */
+#coachBox{background:var(--card);border:2px solid #8FB3DE;border-radius:var(--radius);padding:12px 14px;font-size:.92rem;line-height:1.7;margin:8px 0}
+#coachBox[hidden]{display:none}
+.co-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.co-title{font-family:var(--display);font-weight:700;font-size:1rem;flex:1}
+.co-x{padding:2px 9px}
+.co-res{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:6px;font-size:.88rem}
+.co-bad{color:#B3363C} .co-good{color:var(--done-ink);font-weight:700} .co-ok{color:var(--done-ink)}
+.co-sec{margin:4px 0;padding-left:8px;border-left:3px solid #DCE6F2}
+.co-sec b{color:var(--accent)}
+.co-status,.co-saved,.co-note{color:var(--ink-soft);font-size:.84rem;margin:4px 0}
+.co-err{color:#B3363C;font-size:.86rem;margin:4px 0}
+.co-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.co-ask{display:flex;gap:6px;margin-top:6px}
+.co-ask input{flex:1;min-width:0;font-family:var(--body);font-size:.9rem;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.co-q{margin-top:8px;font-weight:700;font-size:.88rem}
+.co-a{margin:2px 0 0;padding-left:8px;border-left:3px solid #F3E2B3}
+.co-prac{margin:6px 0;padding:8px;border:1px dashed var(--line);border-radius:10px}
+.co-prac .gopt{display:inline-block;margin:4px 6px 0 0;white-space:normal}
+.co-prac .gopt.co-right{border-color:var(--done-ink);background:var(--done-bg)}
+.co-pfb{margin-top:4px;font-size:.86rem}
+.co-why{margin-left:6px}
+.gapfb .co-why{margin-top:4px}
 /* ===== 版面：窄螢幕照原本順序；寬螢幕（筆電）左課文、右側欄 ===== */
 #side{display:contents}
 #levelBar{order:-4} #vocabBox{order:-3} #bankBox{order:-2} #essayBox{order:-1}
-#readerCard{order:0} #readBox{order:1} #rdTimer{order:2} #controls{order:3}
+#readerCard{order:0} #coachBox{order:1} #readBox{order:1} #rdTimer{order:2} #controls{order:3}
 #kbdHint{display:none}
 .kbd-help table{border-collapse:collapse;width:100%;font-size:.92rem;margin-top:6px}
 .kbd-help td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -642,7 +665,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
   #side{grid-column:2;grid-row:1 / -1;display:flex;flex-direction:column;gap:12px;
     min-height:0;overflow-y:auto;padding:0 2px 6px;scrollbar-width:thin}
   #side > *{flex:none}
-  #controls{order:1} #essayBox{order:2} #bankBox{order:3} #readBox{order:4} #vocabBox{order:5} #kbdHint{order:6}
+  #controls{order:1} #coachBox{order:2} #essayBox{order:3} #bankBox{order:4} #readBox{order:5} #vocabBox{order:6} #kbdHint{order:7}
   /* 側欄裡的控制列：一欄排好，常用的在上面 */
   #side #controls{padding:12px 14px;gap:8px}
   #side #modeSeg{width:100%;display:flex}
@@ -1980,7 +2003,7 @@ function loadRows(rows){
   S.loadedRows = rows;
   stopSession(true);
   discardRecording();
-  S.words=[]; S.blocks=[]; S.idx=0; S.gaps=[]; S.gapBuf=[]; S.zhOpen = new Set(); hideHardPop();
+  S.words=[]; S.blocks=[]; S.idx=0; S.gaps=[]; S.gapBuf=[]; S.zhOpen = new Set(); hideHardPop(); hideCoach();
   S.levels=[]; S.level=0; S.stars={};   // 先重置關卡，render 才不會沿用上一篇的範圍
   $("levelBar").hidden = true;
   rows.forEach(row=>{
@@ -2573,7 +2596,7 @@ function markGaps(from, to, specs){
     const g = {
       id: S.gaps.length, num: S.gaps.length+1, start: from+pos, len: pat.length,
       ans: String(sp.a).trim(), ansN: pat, opts, optsN: opts.map(tokNorms), ansIdx, inline,
-      type: sp.t || "", why: sp.y || "", sentence: pat.length > 6 && pos === 0,
+      type: sp.t || "", why: sp.y || "", coachSaved: sp.x || null, sentence: pat.length > 6 && pos === 0,
       tail: (pat.length > 6 && pos === 0) ? "" : (last.match(/[.,;:!?)"”’]+$/) || [""])[0],
       attempts: 0, tried: new Set(), picks: [], hint: false, shown: false, resolved: false, state: "pending"
     };
@@ -2669,6 +2692,7 @@ function gapPass(g){
   S.idx = g.start + g.len; S.lastFail = "";
   fluTick();
   gapSay(`${helped ? "🟡" : "✅"} (${g.num}) ${g.ans}` + (g.why ? `：${g.why}` : ""), helped ? "hint" : "ok");
+  if (!g.trans) $("gapFb").appendChild(coachWhyBtn(()=> openCoachGap(g), helped ? "🙋 為什麼？" : "🙋 為什麼是它？"));
   paint(); updateHud();
 }
 /* ---------- 點選作答：選項可以直接點（篇章結構以點選為主；不方便出聲時也能只作答） ---------- */
@@ -2884,6 +2908,7 @@ function renderGapBox(){
       b.onclick = ()=> speakText(g.ans);
       h.appendChild(b);
     }
+    h.appendChild(coachWhyBtn(()=>{ $("overlay").classList.remove("show"); openCoachGap(g, {fromResults: true}); }));
     list.appendChild(it);
   });
   box.hidden = false;
@@ -3743,6 +3768,7 @@ function rdQuestion(q, i){
     if (res && res.note) w.appendChild(document.createTextNode(`　${res.note}`));
     if (q.type === "fill" && q.blanks.some(b=> b.base)) w.appendChild(document.createTextNode(`　（文章中的原字：${q.blanks.map(b=> b.base).filter(Boolean).join("、")}）`));
     if (q.why){ w.appendChild(document.createElement("br")); w.appendChild(document.createTextNode("💡 " + q.why)); }
+    if (R.res){ w.appendChild(document.createElement("br")); w.appendChild(coachWhyBtn(()=> openCoachRead(i, box))); }
     if ((q.ev || []).length){
       w.appendChild(document.createElement("br"));
       const b = document.createElement("button"); b.className = "mini"; b.textContent = "📍 證據句";
@@ -3812,11 +3838,14 @@ function rdPackQ(q, lite){
   const o = {type:q.type, stem:q.stem, qtype:q.qtype || "", ev:q.ev || [], why: lite ? "" : (q.why || ""), src:q.src || "printed"};
   if (q.opts) o.opts = q.opts;
   if (q.type === "fill") o.blanks = q.blanks; else o.ans = q.ans;
+  const cx = (q.coach && q.coach.exp) || q.coachSaved;
+  if (cx && !lite) o.cx = cx;                                   // 問過的 AI 解析
   return o;
 }
 function rdUnpackQ(o){
   if (!o || !o.type || !o.stem) return null;
-  const q = {type:o.type, stem:String(o.stem), qtype:o.qtype || "", ev:Array.isArray(o.ev) ? o.ev : [], why:o.why || "", src:o.src || "printed"};
+  const q = {type:o.type, stem:String(o.stem), qtype:o.qtype || "", ev:Array.isArray(o.ev) ? o.ev : [], why:o.why || "", src:o.src || "printed",
+    coachSaved: (o.cx && typeof o.cx === "object") ? coachValidExp(o.cx) : null};
   if (Array.isArray(o.opts)) q.opts = o.opts.map(String);
   if (o.type === "fill"){ q.blanks = (o.blanks || []).map(b=>({ans:(b.ans || []).map(String), base:b.base || ""})); if (!q.blanks.length) return null; }
   else if (o.type === "short"){ q.ans = (Array.isArray(o.ans) ? o.ans : [o.ans]).map(String); }
@@ -3835,6 +3864,319 @@ function saveReadingTxt(d){
   a.download = `學測${RD_NAME[d.rtype]}_${String(d.title).replace(/[\\/:*?"<>|]/g,"").slice(0,20) || "閱讀"}_${todayTW()}.txt`;   // 日期 yyyy-MM-dd（Asia/Taipei）
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=> URL.revokeObjectURL(a.href), 2000);
+}
+/* ===================== 解題教練：「🙋 為什麼？」 =====================
+   答完一題後，用 AI 針對「這一題、孩子選錯的選項」解釋：題意、線索、為什麼對、為什麼你選的不對、下次怎麼判斷；
+   可以追問（再簡單一點、類似題、自己打字問）。筆電放在側欄，手機放在題目下方；閱讀題放在該題下方。
+   問過的解析存在題目上，也會存進錯題本，複習時不必再問一次 AI。 */
+const COACH_TIP = {   // 各題型的解題步驟（給 AI 參考，也在沒有金鑰時顯示）
+  lex:    "先讀懂整句在說什麼 → 找空格前後的線索字（同義、反義、因果） → 把選項代進去唸一遍，看哪個意思最通順。",
+  cloze:  "先看空格前後兩句的關係（相反、因果、補充） → 判斷要填的詞性或文法 → 再看選項，刪掉不合的。",
+  fill:   "先判斷空格要什麼詞性（名詞、動詞、形容詞、副詞） → 縮小到同詞性的幾個字 → 看上下文意思選一個。",
+  struct: "看空格前一句的結尾和後一句的開頭 → 找代名詞（this、they、it）、轉折詞、同一個主題字 → 選能把前後接起來的句子。",
+  read:   "先看題目屬於哪一種（主旨、細節、推論、字義） → 回文章找關鍵字所在的那一句 → 選項要和原文意思相同，不能多也不能少。"
+};
+const COACH_TYPE_NAME = {lex:"詞彙題", cloze:"綜合測驗", fill:"文意選填", struct:"篇章結構", read:"閱讀測驗", mix:"混合題"};
+let coachCtx = null;
+function coachEl(){
+  let el = $("coachBox");
+  if (!el){ el = document.createElement("div"); el.id = "coachBox"; el.hidden = true; $("side").insertBefore(el, $("essayBox")); }
+  return el;
+}
+function hideCoach(){ const el = $("coachBox"); if (el) el.hidden = true; coachCtx = null; }
+function coachWide(){ return !!(window.matchMedia && window.matchMedia("(min-width:1100px)").matches); }
+/* ---------- 題目內容（送給 AI） ---------- */
+function gapList(g){ return g.inline ? g.opts : S.bank; }
+function gapCtx(g){
+  const L = lv(), lines = [];
+  let sentence = "";
+  S.blocks.slice(L.blockStart, L.blockEnd).forEach(b=>{
+    const parts = [];
+    let has = false, seen = new Set();
+    b.segs.forEach(sg=>{
+      if (sg.type !== "word") return;
+      const w = S.words[sg.wi];
+      if (w.gap >= 0){
+        if (seen.has(w.gap)) return;
+        seen.add(w.gap);
+        const x = S.gaps[w.gap];
+        if (x === g){ parts.push("[___]"); has = true; }
+        else parts.push(x.resolved ? x.ans : "____");                 // 還沒作答的別題不洩漏答案
+        return;
+      }
+      parts.push(w.display);
+    });
+    const t = parts.join(" ");
+    if (t.trim()) lines.push(t);
+    if (has) sentence = t;
+  });
+  const list = gapList(g);
+  const picks = [...new Set([...g.tried].map(i=> list[i]).filter(Boolean).concat(g.picks || []))]
+    .filter(p=> tokNorms(p).join(" ") !== g.ansN.join(" "));
+  return {kind:"gap", qt: S.qtype || "cloze", passage: lines.join("\n"), sentence, options: list.slice(),
+    answer: g.ans, picks, state: g.state, why: g.why, type: g.type, num: g.num, g};
+}
+function readCtx(i){
+  const R = S.read, q = R.qs[i], res = R.res && R.res[i];
+  const passage = R.turns.map(t=> (t.para ? "\n" : "") + t.en).join(" ").trim();
+  let mine = "";
+  if (q.type === "multi") mine = (R.ans[i] || []).map(k=> `(${LETTERS[k]}) ${q.opts[k]}`).join("、");
+  else if (q.type === "fill") mine = (R.ans[i] || []).map((v,k)=> `(${LETTERS[k]}) ${v || "（沒寫）"}`).join("、");
+  else if (q.type === "short") mine = R.ans[i] || "（沒寫）";
+  else mine = R.ans[i] != null && R.ans[i] >= 0 ? `(${LETTERS[R.ans[i]]}) ${q.opts[R.ans[i]]}` : "（沒作答）";
+  return {kind:"read", qt:"read", passage, stem: q.stem, options: q.opts ? q.opts.map((o,k)=> `(${LETTERS[k]}) ${o}`) : [],
+    answer: rdAnsText(q), picks: res && res.ok ? [] : [mine], state: res && res.ok ? "ok" : "wrong", why: q.why || "",
+    type: q.qtype || RD_TNAME[q.type] || "", evidence: (q.ev || []).map(k=> (R.turns[k] || {}).en || "").filter(Boolean).join(" "),
+    num: i+1, qtype: q.type, q};
+}
+function coachBrief(c){
+  const head = c.kind === "read"
+    ? `Question type: GSAT reading comprehension (${c.qtype}${c.type ? ", " + c.type : ""}).
+Passage:
+${c.passage}
+
+Question ${c.num}: ${c.stem}
+${c.options.length ? "Options:\n" + c.options.join("\n") : ""}
+Correct answer: ${c.answer}
+${c.evidence ? "Evidence sentence(s) in the passage: " + c.evidence : ""}`
+    : `Question type: GSAT ${COACH_TYPE_NAME[c.qt] || "cloze"} (${c.qt})${c.type ? ", tested point: " + c.type : ""}.
+Passage (the blank being explained is [___]; ____ are other blanks not answered yet):
+${c.passage}
+
+Options for this blank: ${c.options.map((o,k)=> `(${LETTERS[k]}) ${o}`).join("  ")}
+Correct answer: ${c.answer}`;
+  const stu = c.state === "ok" ? "The student answered correctly on the first try; explain how to be sure next time."
+    : c.picks.length ? `The student chose (wrong): ${c.picks.join(" / ")}` : "The student skipped this question or looked at the answer.";
+  return `${head}
+${stu}
+${c.why ? "One-line hint already shown to the student: " + c.why : ""}
+General strategy for this question type (Traditional Chinese): ${COACH_TIP[c.kind === "read" ? "read" : c.qt] || COACH_TIP.cloze}`;
+}
+function coachPrompt(c){
+  return `You are a patient English tutor for a Taiwanese senior high school student (weak level, about to take the GSAT in a few weeks). Explain ONE question so the student understands the meaning of the text and learns how to pick the right answer next time.
+${coachBrief(c)}
+
+Write everything in Traditional Chinese (Taiwan usage), short and concrete, for a weak student. Quote English words exactly as they appear in the passage. Do not reveal answers of other blanks marked ____.
+Return only JSON:
+{"gist": "1 sentence: what this sentence/part of the passage is saying",
+ "clue": "the exact English clue words in the passage and how they point to the answer (1-2 sentences)",
+ "why": "why the correct answer fits (1-2 sentences)",
+ "wrong": [{"option": "an option text", "reason": "1 sentence: why it does not fit here"}],
+ "tip": "1-2 sentences: the step-by-step way to judge this kind of question next time"}
+In "wrong", explain the student's wrong choices first, then at most 2 other tempting options. Keep the whole answer under about 220 Chinese characters.`;
+}
+function coachFollowPrompt(c, text){
+  const prev = c.exp ? JSON.stringify(c.exp) : "";
+  const hist = (c.thread || []).map(m=> (m.q ? "Student: " + m.q : "") + "\nTutor: " + (m.a || "")).join("\n");
+  return `You are a patient English tutor for a Taiwanese senior high school student (weak level) preparing for the GSAT.
+${coachBrief(c)}
+Your earlier explanation (JSON): ${prev}
+${hist ? "Conversation so far:\n" + hist : ""}
+Student's new question: ${text}
+
+Answer in Traditional Chinese (Taiwan usage), short and concrete (under about 150 Chinese characters), quoting English exactly. Stay on this question and its skill; if the student asks something unrelated, gently bring them back.
+If the student asks for a similar question, make ONE new GSAT-style question testing the same point (new sentence, not from the passage) with 4 options.
+Return only JSON: {"answer": "...", "practice": null or {"question": "English sentence with ___", "options": ["...","...","...","..."], "answer": "the correct option text", "why": "1 sentence in Traditional Chinese"}}`;
+}
+function coachValidExp(d){
+  if (!d || typeof d !== "object") return null;
+  const t = x=> String(x || "").trim();
+  const e = {gist: t(d.gist), clue: t(d.clue), why: t(d.why), tip: t(d.tip),
+    wrong: (Array.isArray(d.wrong) ? d.wrong : []).filter(w=> w && t(w.reason)).slice(0, 4).map(w=>({option: t(w.option), reason: t(w.reason)}))};
+  return (e.why || e.gist) ? e : null;
+}
+function coachValidFollow(d){
+  if (!d || typeof d !== "object") return null;
+  const a = String(d.answer || "").trim();
+  let p = d.practice;
+  if (p && typeof p === "object"){
+    const opts = (Array.isArray(p.options) ? p.options : []).map(x=> String(x).trim()).filter(Boolean).slice(0, 5);
+    const ans = String(p.answer || "").trim();
+    p = (String(p.question || "").trim() && opts.length >= 2 && opts.some(o=> tokNorms(o).join(" ") === tokNorms(ans).join(" ")))
+      ? {question: String(p.question).trim(), options: opts, answer: ans, why: String(p.why || "").trim()} : null;
+  } else p = null;
+  return (a || p) ? {answer: a, practice: p} : null;
+}
+async function coachAI(prompt){
+  const key = $("geminiKey").value.trim();
+  if (!key) throw new Error("NOKEY");
+  const data = await geminiCall(key, prompt, sec=> coachStatus(`AI 忙碌中，${sec} 秒後自動重試…`), {json: true, temperature: 0.3});
+  const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
+  try{ return JSON.parse(text.replace(/```json|```/g,"").trim()); }
+  catch(e){ throw new Error("AI 回傳的內容不完整，請再按一次。"); }
+}
+function coachStatus(t){ const s = document.querySelector("#coachBox .co-status"); if (s){ s.textContent = t; s.hidden = !t; } }
+/* ---------- 打開 ---------- */
+function coachWhyBtn(onclick, label){
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "mini co-why"; b.textContent = label || "🙋 為什麼？";
+  b.title = "AI 解釋這一題：題意、線索、為什麼你選的不對、下次怎麼判斷";
+  b.onclick = e=>{ e.stopPropagation(); onclick(); };
+  return b;
+}
+function openCoachGap(g, opt){
+  if (!g || g.trans || !g.resolved) return;
+  const c = gapCtx(g);
+  c.exp = (g.coach && g.coach.exp) || null; c.thread = (g.coach && g.coach.thread) || [];
+  c.saved = !c.exp && g.coachSaved ? true : false;
+  if (c.saved) c.exp = g.coachSaved;
+  c.fromResults = !!(opt && opt.fromResults);
+  const el = coachEl();
+  const sent = g.el && g.el.closest ? g.el.closest(".sent") : null;
+  if (!coachWide() && sent) sent.after(el);
+  else if (el.parentNode !== $("side")) $("side").insertBefore(el, $("essayBox"));
+  showCoach(c);
+}
+function openCoachRead(i, anchor){
+  if (!S.read || !S.read.res) return;
+  const c = readCtx(i);
+  c.exp = (c.q.coach && c.q.coach.exp) || null; c.thread = (c.q.coach && c.q.coach.thread) || [];
+  c.saved = !c.exp && c.q.coachSaved ? true : false;
+  if (c.saved) c.exp = c.q.coachSaved;
+  const el = coachEl();
+  if (anchor) anchor.after(el);
+  showCoach(c);
+}
+function showCoach(c){
+  coachCtx = c;
+  renderCoach();
+  const el = coachEl();
+  el.hidden = false;
+  try{ el.scrollIntoView({block: coachWide() ? "nearest" : "start", behavior:"smooth"}); }catch(e){}   // 手機：捲到解析開頭，不被下方控制列擋住
+  if (!c.exp) coachExplain(c);
+}
+async function coachExplain(c, force){
+  if (force){ c.exp = null; c.saved = false; }
+  c.err = ""; c.loading = true; renderCoach();
+  try{
+    const e = coachValidExp(await coachAI(coachPrompt(c)));
+    if (!e) throw new Error("AI 的解釋格式不完整，請再按一次。");
+    c.exp = e; c.saved = false;
+    coachStore(c);
+  }catch(err){
+    c.err = err.message === "NOKEY" ? "NOKEY" : err.message;
+  }
+  c.loading = false;
+  if (coachCtx === c) renderCoach();
+}
+async function coachFollow(c, text){
+  text = String(text || "").trim().slice(0, 200);
+  if (!text || c.loading) return;
+  c.err = ""; c.loading = true; c.pending = text; renderCoach();
+  try{
+    const f = coachValidFollow(await coachAI(coachFollowPrompt(c, text)));
+    if (!f) throw new Error("AI 沒有回答到問題，請換個說法再問一次。");
+    c.thread.push({q: text, a: f.answer, p: f.practice});
+    coachStore(c);
+  }catch(err){ c.err = err.message === "NOKEY" ? "NOKEY" : err.message; }
+  c.loading = false; c.pending = "";
+  if (coachCtx === c) renderCoach();
+}
+/* ---------- 保存：題目上＋錯題本 ---------- */
+function coachStore(c){
+  const pack = {exp: c.exp, thread: c.thread};
+  if (c.kind === "gap"){
+    c.g.coach = pack;
+    if (c.exp) wbAttachCoach(c.g, c.exp);
+  } else {
+    c.q.coach = pack;
+    if (c.exp) wbAttachCoachRead(c.q, c.exp);
+  }
+}
+function wbAttachCoach(g, exp){
+  try{
+    const row = S.loadedRows && S.loadedRows[wbBlockOf(g.start)];
+    if (!row) return;
+    const id = "g:" + hashText(String(row.en) + "|" + g.ans);
+    const items = wbLoad(), it = items.find(x=> x.id === id);
+    if (!it) return;
+    it.rows.forEach(r=> (r.gaps || []).forEach(sp=>{ if (tokNorms(sp.a).join(" ") === g.ansN.join(" ")) sp.x = exp; }));
+    wbSave(items);
+  }catch(e){}
+}
+function wbAttachCoachRead(q, exp){
+  try{
+    const items = wbLoad(), it = items.find(x=> x.id === wbReadId(S.read));
+    if (!it) return;
+    (it.qs || []).forEach(o=>{ if (o.stem === q.stem) o.cx = exp; });
+    wbSave(items);
+  }catch(e){}
+}
+/* ---------- 畫面 ---------- */
+function renderCoach(){
+  const c = coachCtx, el = coachEl();
+  if (!c) return;
+  el.innerHTML = "";
+  const add = (tag, text, cls, parent)=>{ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; (parent || el).appendChild(e); return e; };
+  const head = add("div", null, "co-head");
+  add("span", `🙋 第 (${c.num}) 題為什麼？`, "co-title", head);
+  if (c.fromResults){ const back = add("button", "↩ 回到結果", "mini", head); back.onclick = ()=>{ $("overlay").classList.add("show"); }; }
+  const x = add("button", "✕", "mini co-x", head); x.title = "關閉"; x.setAttribute("aria-label", "關閉解析"); x.onclick = hideCoach;
+  const res = add("div", null, "co-res");
+  if (c.state === "ok") add("div", "✅ 你一次就答對了。看看怎麼確定，下次更快。", "co-ok", res);
+  else if (c.picks.length) add("div", `❌ 你選：${c.picks.join("、")}`, "co-bad", res);
+  else add("div", c.state === "skipped" ? "⏭ 這題你跳過了" : "👀 這題你看了答案", "co-bad", res);
+  add("div", `✔ 正確：${c.answer}`, "co-good", res);
+  if (c.err === "NOKEY"){
+    add("div", "要請 AI 解析，需要先在「⚙️ 設定」填入 Gemini API 金鑰。先看看這題的提示：", "co-note");
+    if (c.why) add("div", "💡 " + c.why, "co-sec");
+    add("div", "🧭 解題步驟：" + (COACH_TIP[c.kind === "read" ? "read" : c.qt] || COACH_TIP.cloze), "co-sec");
+    return;
+  }
+  if (c.loading && !c.exp){ add("div", "🤖 AI 正在看這一題…（約 3～5 秒）", "co-status"); }
+  const st = add("div", "", "co-status"); st.hidden = true;
+  if (c.exp){
+    if (c.saved) add("div", "（之前存下的解析）", "co-saved");
+    const sec = (label, text)=>{ if (!text) return; const d = add("div", null, "co-sec"); add("b", label, null, d); d.appendChild(document.createTextNode(text)); };
+    sec("題意　", c.exp.gist);
+    sec("線索　", c.exp.clue);
+    sec("為什麼選它　", c.exp.why);
+    c.exp.wrong.forEach(w=> sec(`為什麼不是 ${w.option}　`, w.reason));
+    sec("下次這樣做　", c.exp.tip);
+    if (c.saved){ const r = add("button", "🔄 重新請 AI 解析", "mini", el); r.onclick = ()=> coachExplain(c, true); }
+  }
+  if (c.err){
+    add("div", "⚠️ " + c.err, "co-err");
+    const r = add("button", "↻ 再試一次", "mini", el);
+    r.onclick = ()=> c.exp ? (c.pending ? coachFollow(c, c.pending) : renderCoach()) : coachExplain(c);
+  }
+  // 追問紀錄
+  c.thread.forEach(m=>{
+    const qd = add("div", null, "co-q"); qd.textContent = "🙋 " + m.q;
+    if (m.a){ const ad = add("div", null, "co-a"); ad.textContent = m.a; }
+    if (m.p) renderCoachPractice(m.p, el);
+  });
+  if (c.loading && c.exp) add("div", `🤖 AI 正在回答「${c.pending}」…`, "co-status");
+  if (!c.exp) return;
+  const chips = add("div", null, "co-chips");
+  [["再簡單一點", "請用更簡單的方式再解釋一次，可以用生活例子。"], ["給我一題類似的", "請給我一題同一個考點的類似題。"], ["怎麼記比較快？", "這個考點有什麼好記的方法？"]].forEach(([label, q])=>{
+    const b = add("button", label, "mini", chips); b.disabled = !!c.loading; b.onclick = ()=> coachFollow(c, q);
+  });
+  const ask = add("div", null, "co-ask");
+  const inp = add("input", null, null, ask);
+  inp.type = "text"; inp.maxLength = 200; inp.placeholder = "還有哪裡不懂？例如：那 so 可以嗎？";
+  inp.setAttribute("autocomplete", "off");
+  const send = add("button", "送出", "primary", ask);
+  send.disabled = !!c.loading;
+  const go = ()=>{ const v = inp.value.trim(); if (!v){ inp.placeholder = "先打字再送出"; inp.focus(); return; } coachFollow(c, v); };
+  send.onclick = go;
+  inp.addEventListener("keydown", e=>{ if (e.key === "Enter" && !e.isComposing){ e.preventDefault(); go(); } });
+}
+function renderCoachPractice(p, parent){
+  const box = document.createElement("div"); box.className = "co-prac";
+  const q = document.createElement("div"); q.className = "co-pq"; q.textContent = "📝 " + p.question; box.appendChild(q);
+  const fb = document.createElement("div"); fb.className = "co-pfb";
+  p.options.forEach((o,k)=>{
+    const b = document.createElement("button"); b.type = "button"; b.className = "gopt"; b.textContent = `(${LETTERS[k]}) ${o}`;
+    b.onclick = ()=>{
+      const right = tokNorms(o).join(" ") === tokNorms(p.answer).join(" ");
+      b.classList.add(right ? "co-right" : "tried");
+      fb.textContent = right ? `✅ 答對了！${p.why ? " " + p.why : ""}` : "再想想：回到上面的「下次這樣做」，一步一步判斷。";
+    };
+    box.appendChild(b);
+  });
+  box.appendChild(fb);
+  parent.appendChild(box);
 }
 /* ===================== 筆電：頁首高度、鍵盤快捷鍵 ===================== */
 function setHdrH(){
@@ -3972,7 +4314,8 @@ function wbRecordGaps(){
         if (S.qtype === "struct") o = S.bank.slice();                       // 篇章結構：原本的 5 個選項句
         else o = shuffled([g.ans].concat(shuffled(S.bank.filter(x=> x !== g.ans)).slice(0, 3)));   // 文意選填：答案＋字庫中另 3 個字
       }
-      const main = {en: row.en, zh: row.zh || null, gaps:[{a: spec.a, o, t: spec.t || "", y: spec.y || ""}]};
+      const cx = (g.coach && g.coach.exp) || g.coachSaved || spec.x || null;   // 問過的 AI 解析一起存
+      const main = {en: row.en, zh: row.zh || null, gaps:[Object.assign({a: spec.a, o, t: spec.t || "", y: spec.y || ""}, cx ? {x: cx} : {})]};
       let rows = [main];
       if (S.qtype === "struct"){                                          // 篇章結構要有前後句才能判斷
         const plain = r=> r && {en: r.en, zh: r.zh || null};
@@ -4934,6 +5277,7 @@ function quotaOut(){ try{ const o = JSON.parse(localStorage.getItem(QUOTA_KEY) |
 function markQuotaOut(model){ const m = quotaOut(); if (!m.includes(model)) m.push(model); try{ localStorage.setItem(QUOTA_KEY, JSON.stringify({day: pacificDay(), models: m})); }catch(e){} }
 /* 暫時忙碌的模型（429 每分鐘上限、5xx）：10 分鐘內先跳過，避免每次都卡在同一個模型等待 */
 const BUSY_MS = 10 * 60 * 1000;
+let GEMINI_TIMEOUT_MS = 60 * 1000;         // 單次請求最多等 60 秒
 const geminiBusy = {};
 async function geminiCall(key, prompt, onWait, opts){
   opts = opts || {};
@@ -4955,13 +5299,28 @@ async function geminiCall(key, prompt, onWait, opts){
     // 還有別的模型可換：只短暫重試一次就換；最後一個模型才完整退避等待
     const waits = last ? [5000, 15000, 35000] : [3000];
     for (let a=0; a<=waits.length; a++){
-      const res = await fetch(url, {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({contents:[{parts:[{text:prompt}].concat(
-          (opts.images||[]).map(im=>({inline_data:{mime_type:im.mime, data:im.data}})))}], generationConfig: Object.assign(
-          /^gemini-3/.test(model) ? {} : {temperature: opts.temperature ?? 0},   // Gemini 3 官方建議維持預設溫度
-          opts.json ? {responseMimeType:"application/json"} : {})})
-      });
+      // 逾時：網路不穩時不會一直卡在「處理中」
+      const ctl = typeof AbortController === "function" ? new AbortController() : null;
+      const tm = ctl ? setTimeout(()=> ctl.abort(), GEMINI_TIMEOUT_MS) : 0;
+      let res;
+      try{
+        res = await fetch(url, {
+          method:"POST", headers:{"Content-Type":"application/json"}, signal: ctl ? ctl.signal : undefined,
+          body: JSON.stringify({contents:[{parts:[{text:prompt}].concat(
+            (opts.images||[]).map(im=>({inline_data:{mime_type:im.mime, data:im.data}})))}], generationConfig: Object.assign(
+            /^gemini-3/.test(model) ? {} : {temperature: opts.temperature ?? 0},   // Gemini 3 官方建議維持預設溫度
+            opts.json ? {responseMimeType:"application/json"} : {})})
+        });
+      }catch(err){
+        clearTimeout(tm);
+        if (err && err.name === "AbortError"){
+          if (!last) geminiBusy[model] = Date.now() + BUSY_MS;
+          lastMsg = `連線逾時（超過 ${Math.round(GEMINI_TIMEOUT_MS/1000)} 秒沒有回應）。請確認網路後再試一次。`;
+          break;                                                   // 換下一個模型
+        }
+        throw new Error("連不上 Google AI 服務，請確認網路連線後再試一次。");
+      }
+      clearTimeout(tm);
       if (res.ok){
         delete geminiBusy[model];
         if (!gen) geminiModel = model;
