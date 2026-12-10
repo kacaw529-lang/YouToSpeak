@@ -225,6 +225,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 .pl.gaprow{border-left:3px solid #7AA7D9;padding-left:8px}
 .pv{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;font-size:.86rem;line-height:1.7}
 .pv .warn{color:#B4444A}
+#btnHear.peek-arm{background:#FFF1C9;border-color:#E0A100;color:#8A6200}
 .badge.tw{background:#FFF1C9;color:#8A6200}
 .use-row{display:flex;align-items:center;gap:10px;padding:4px 0 8px;font-size:.95rem;border-bottom:1px dashed var(--line);margin-bottom:6px}
 .use-row .ptext{flex:1}
@@ -3128,7 +3129,11 @@ function refreshTransBar(){
   const on = !!(g && g.trans);
   $("transBar").hidden = !on;
   if (S.mode === "word"){                    // 中譯英時按鈕改成「看參考譯文／跳過此題」
-    btnHear.textContent = on ? "👀 看參考譯文" : "🔊 聽這個詞";
+    const q = g && !g.trans;                 // 學測空格：這顆按鈕＝看答案，標清楚，免得孩子以為只是聽發音
+    btnHear.textContent = on ? "👀 看參考譯文"
+      : q && !g.shown ? (S.peekArm === g ? "👀 再按一次看答案" : "👀 看答案")
+      : q ? "🔊 聽答案" : "🔊 聽這個詞";
+    btnHear.classList.toggle("peek-arm", !!(q && S.peekArm === g));
     btnSkip.textContent = on ? "⏭ 跳過此題" : "⏭ 跳過此詞";
   }
   if (!on) return;
@@ -3172,7 +3177,7 @@ async function transAI(g, outEl){
     const data = await geminiCall(key, buildTransJudgePrompt(g, said, typed),
       sec=> show(`AI 忙碌中，${sec} 秒後自動重試…`), {temperature: 0.2, json: true});
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-    const r = JSON.parse(text.replace(/```json|```/g,"").trim());
+    const r = aiJson(text);
     const score = Math.max(0, Math.min(4, Math.round((parseFloat(r.score) || 0) * 2) / 2));
     const errs = (Array.isArray(r.errors) ? r.errors : []).filter(e=> e && (e.wrong || e.fix)).slice(0, 6);
     let msg = `🤖 AI 評分：${score}／4${typed ? "" : "（口說，不含拼字）"}。`;
@@ -3507,7 +3512,7 @@ async function esJudge(){
     const data = await geminiCall(key, buildEssayJudgePrompt($("esTask").value.trim(), text, n),
       sec=> say(`AI 忙碌中，${sec} 秒後自動重試…`), {temperature: 0.2, json: true, tier: "judge"});
     const raw = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-    const fb = cleanEsFb(JSON.parse(raw.replace(/```json|```/g,"").trim()));
+    const fb = cleanEsFb(aiJson(raw));
     renderEsFb(fb, todayTW());
     esStore(fb);
   }catch(err){
@@ -4031,15 +4036,29 @@ function coachValidFollow(d){
   } else p = null;
   return (a || p) ? {answer: a, practice: p} : null;
 }
+/* AI 回傳的 JSON：容錯解析。去掉 ```、前後多餘文字、夾在中間的雜字行（例如單獨一行「進度」）、多餘的逗號 */
+function aiJson(text){
+  const t = String(text || "").replace(/```json|```/g, "").trim();
+  if (!t){ const e = new Error("AI 沒有回傳內容，請再生成一次"); e.kind = "empty"; throw e; }
+  try{ return JSON.parse(t); }catch(e){}
+  const a = t.search(/[\[{]/), b = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+  const body = (a >= 0 && b > a) ? t.slice(a, b+1) : t;
+  try{ return JSON.parse(body); }catch(e){}
+  const fixed = body.split("\n")
+    .filter(line=>{ const x = line.trim(); return !x || x.includes('"') || /^[\[\]{}(),:\s]*$/.test(x) || /^(-?\d[\d.eE+-]*|true|false|null)\s*,?$/.test(x); })
+    .join("\n").replace(/,(\s*[}\]])/g, "$1");
+  try{ return JSON.parse(fixed); }catch(e){}
+  const err = new Error(/[}\]]\s*$/.test(t) ? "AI 回傳的格式有誤（夾雜了多餘的字），請再生成一次" : "AI 回傳的內容不完整（可能太長被截斷），請再生成一次");
+  err.kind = /[}\]]\s*$/.test(t) ? "bad" : "cut";
+  throw err;
+}
 async function coachAI(prompt){
   const key = $("geminiKey").value.trim();
   if (!key) throw new Error("NOKEY");
   const data = await geminiCall(key, prompt, sec=> coachStatus(`AI 忙碌中，${sec} 秒後自動重試…`), {json: true, temperature: 0.3});
   const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
   const t = text.replace(/```json|```/g,"").trim();
-  try{ return JSON.parse(t); }catch(e){}
-  const a = t.indexOf("{"), b = t.lastIndexOf("}");                // 前後多了文字：取出中間的 JSON
-  if (a >= 0 && b > a){ try{ return JSON.parse(t.slice(a, b+1)); }catch(e){} }
+  try{ return aiJson(t); }catch(e){}                              // 前後多了文字、夾雜雜字：容錯取出 JSON
   if (t && !/^[\[{]/.test(t)) return {answer: t.slice(0, 600), _plain: true};   // 純文字回答：追問時直接當作回答
   throw new Error("AI 回傳的內容不完整，請再按一次。");
 }
@@ -4552,7 +4571,7 @@ function kbdHelpEl(){
     <table>
       <tr><td><kbd>空白鍵</kbd></td><td>開始／暫停練習</td></tr>
       <tr><td><kbd>A</kbd>～<kbd>J</kbd></td><td>選答案：填進目前這一格（詞彙題、綜合測驗 A～D，篇章結構 A～E，文意選填 A～J）</td></tr>
-      <tr><td><kbd>R</kbd></td><td>重聽：聽這個詞（影子跟讀時聽這句）</td></tr>
+      <tr><td><kbd>R</kbd></td><td>重聽：聽這個詞（影子跟讀時聽這句）；在學測空格上＝看答案，要連按兩次</td></tr>
       <tr><td><kbd>S</kbd></td><td>跳過這個詞（或這句）</td></tr>
       <tr><td><kbd>Enter</kbd></td><td>中譯英打字作答時：對答案</td></tr>
       <tr><td><kbd>?</kbd></td><td>打開／關閉這個說明</td></tr>
@@ -4968,6 +4987,7 @@ function speakText(text, gender){
 }
 /* 目前單位該用的聲音：對話演練依角色配音，其他模式用目前選的聲音 */
 function voiceOf(sent){ return (isSent() && sent && sent.spk && S.speakers.length) ? genderFor(sent.spk) : S.voiceGender; }
+const PEEK_MS = 4000;                                   // 「看答案」按第一下後，幾毫秒內再按一次才會顯示答案
 btnHear.onclick = ()=>{
   if (isSent()){
     const sent = S.sentences[Math.min(S.shadow.sent, S.sentences.length-1)];
@@ -4988,7 +5008,17 @@ btnHear.onclick = ()=>{
     return;
   }
   const ag = atGap();
-  if (ag){ gapShow(ag); return; }                      // 空格：等於看答案
+  if (ag){                                             // 空格：等於看答案。按第一下先確認，避免誤按（或按到 R）就看到答案
+    if (!ag.trans && !ag.shown && S.peekArm !== ag){
+      S.peekArm = ag; clearTimeout(S.peekT);
+      S.peekT = setTimeout(()=>{ S.peekArm = null; refreshTransBar(); }, PEEK_MS);
+      liveText.textContent = `🤔 先自己想想看！真的要看第 (${ag.num}) 題的答案，再按一次。`;
+      refreshTransBar();
+      return;
+    }
+    S.peekArm = null; clearTimeout(S.peekT);
+    gapShow(ag); return;
+  }
   const t = demoTextFor(S.idx);
   if (t) demonstrate(t);
 };
@@ -5732,7 +5762,7 @@ async function geminiCleanBatch(key, batch, onWait){
 ` + JSON.stringify(batch);
   const data = await geminiCall(key, prompt, onWait);
   const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-  return JSON.parse(text.replace(/```json|```/g,"").trim());
+  return aiJson(text);
 }
 $("levelSize").oninput = e=> $("levelSizeVal").textContent = e.target.value + " 字";
 $("shadowWait").oninput = e=> $("shadowWaitVal").textContent = e.target.value + " 秒";
@@ -6268,7 +6298,7 @@ async function scanReading(files){
     const data = await geminiCall(key, RD_SCAN_PROMPT, sec=> dlgMsg(`AI 忙碌中，${sec} 秒後自動重試…`),
       {json: true, images: imgs, temperature: 0});
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-    const d = validReading(JSON.parse(text.replace(/```json|```/g,"").trim()), gsType(), true);
+    const d = validReading(aiJson(text), gsType(), true);
     if (!d){ dlgMsg("沒有讀到完整的文章和題目。請確認照片清楚、文章和題目都有拍到，或分次拍照。"); return; }
     dlgDraft = d;
     renderDlgPreview(d);
@@ -7283,7 +7313,7 @@ async function scanImages(files){
         sec=> scanMsg(`AI 忙碌中，${sec} 秒後自動重試…（第 ${i+1}／${files.length} 個）`),
         {json: true, images: [part]});
       const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-      const r = validScan(JSON.parse(text.replace(/```json|```/g,"").trim()));
+      const r = validScan(aiJson(text));
       if (!r || !r.words.length){ failed++; }
       else {
         r.words.forEach(x=>{ if (x.pos || x.zh) scan.hints.set(x.w.toLowerCase(), {pos:x.pos, zh:x.zh}); });
@@ -7439,8 +7469,7 @@ $("btnDlgGen").onclick = async ()=>{
     const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
     genRaw = text;
     let raw;
-    try{ raw = JSON.parse(text.replace(/```json|```/g,"").trim()); }
-    catch(e){ throw new Error(text.trim() ? "AI 回傳的內容不完整（可能太長被截斷），請再生成一次" : "AI 沒有回傳內容，請再生成一次"); }
+    raw = aiJson(text);                                        // 失敗時會說明是「被截斷」還是「夾雜多餘的字」
     genWhy = "";
     const d = (qt === "read" || qt === "mix") ? validReading(raw, qt, false)
             : qt === "essay" ? validEssay(raw)
