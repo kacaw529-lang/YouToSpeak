@@ -575,6 +575,8 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
 .co-sec.co-on,.co-a.co-on{background:#EAF2FC;border-left-color:#5B8FD6}
 .co-pmsg{color:#8A5A00;font-size:.84rem;margin:2px 0 6px}
 .co-say{margin-left:6px;padding:0 7px}
+.voice-row{display:flex;align-items:center;gap:8px;margin:4px 0}
+.voice-row > span{flex:none;width:2.4em;color:var(--ink-soft);font-size:.9rem}
 .gapfb .co-why{margin-top:4px}
 /* ===== 版面：窄螢幕照原本順序；寬螢幕（筆電）左課文、右側欄 ===== */
 #side{display:contents}
@@ -803,6 +805,16 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
         <span class="range-val" id="shadowWaitVal">4 秒</span>
       </div>
       <div class="hint">學生停止出聲多久後判定本句唸完。低年級開口前常需要較長思考時間，建議 5～6 秒。</div>
+    </div>
+    <div class="setting">
+      <label>解說語音（「🔊 播放解說」用）</label>
+      <div class="voice-row"><span>中文</span><select id="coachZhVoice" style="flex:1;min-width:0;max-width:100%"><option value="">自動（優先選自然語音）</option></select><button type="button" class="mini" id="btnTryZh">▶ 試聽</button></div>
+      <div class="voice-row"><span>英文</span><select id="coachEnVoice" style="flex:1;min-width:0;max-width:100%"><option value="">自動（依男聲／女聲設定）</option></select><button type="button" class="mini" id="btnTryEn">▶ 試聽</button></div>
+      <label style="font-weight:400;display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px">
+        <input type="checkbox" id="coachAllEn" style="width:18px;height:18px;accent-color:var(--accent)">
+        英文一律用英文語音（發音較準，但中英切換時會有停頓）
+      </label>
+      <div class="hint">名稱有「Online (Natural)」「Natural」的語音最自然，建議用 <b>Edge</b> 瀏覽器（需連網）。沒勾選時，1～2 個字的英文由中文語音順著唸，3 個字以上的英文線索句才換英文語音，聽起來比較連貫。</div>
     </div>
     <div class="setting">
       <label for="genModel">AI 出題模型</label>
@@ -4186,13 +4198,13 @@ function renderCoach(){
     if (c.saved) add("div", "（之前存下的解析）", "co-saved");
     add("div", null, "co-play");
     const pm = add("div", "", "co-pmsg"); pm.hidden = true;
-    const sec = (label, text)=>{ if (!text) return; const d = add("div", null, "co-sec"); add("b", label, null, d); d.appendChild(document.createTextNode(text));
-      d.dataset.label = label.trim(); d.dataset.say = text; };
-    sec("題意　", c.exp.gist);
-    sec("線索　", c.exp.clue);
-    sec("為什麼選它　", c.exp.why);
-    c.exp.wrong.forEach(w=> sec(`為什麼不是 ${w.option}　`, w.reason));
-    sec("下次這樣做　", c.exp.tip);
+    const sec = (label, text, k, opt)=>{ if (!text) return; const d = add("div", null, "co-sec"); add("b", label, null, d); d.appendChild(document.createTextNode(text));
+      d.dataset.label = label.trim(); d.dataset.say = text; d.dataset.k = k; if (opt) d.dataset.opt = opt; };
+    sec("題意　", c.exp.gist, "gist");
+    sec("線索　", c.exp.clue, "clue");
+    sec("為什麼選它　", c.exp.why, "why");
+    c.exp.wrong.forEach(w=> sec(`為什麼不是 ${w.option}　`, w.reason, "wrong", w.option));
+    sec("下次這樣做　", c.exp.tip, "tip");
     if (c.saved){ const r = add("button", "🔄 重新請 AI 解析", "mini", el); r.onclick = ()=> coachExplain(c, true); }
   }
   if (c.err){
@@ -4238,18 +4250,125 @@ function coachRate(lang){
   try{ const r = parseFloat(localStorage.getItem("readaloud:coachRate_" + lang)); return COACH_RATES[lang].includes(r) ? r : COACH_RATE_DEF[lang]; }
   catch(e){ return COACH_RATE_DEF[lang]; }
 }
+/* 中文語音：設定指定的優先；否則自動挑，台灣中文＋自然語音（Natural／Online／Google）分數最高 */
+function voiceScoreZh(v){
+  let s = 0;
+  if (/zh[-_]TW/i.test(v.lang)) s += 30; else if (/zh[-_](HK|Hant)/i.test(v.lang)) s += 12; else if (/^zh/i.test(v.lang)) s += 5; else return -1;
+  if (/natural|neural/i.test(v.name)) s += 25; else if (/online/i.test(v.name)) s += 18; else if (/google/i.test(v.name)) s += 12;
+  return s;
+}
 function zhVoice(){
   if (!("speechSynthesis" in window)) return null;
   const all = speechSynthesis.getVoices();
-  return all.find(v=> /zh[-_]TW/i.test(v.lang)) || all.find(v=> /zh[-_](HK|Hant)/i.test(v.lang)) || all.find(v=> /^zh/i.test(v.lang)) || null;
+  let want = ""; try{ want = localStorage.getItem("readaloud:coachZhVoice") || ""; }catch(e){}
+  const chosen = want && all.find(v=> v.name === want);
+  if (chosen) return chosen;
+  return all.filter(v=> voiceScoreZh(v) >= 0).sort((a,b)=> voiceScoreZh(b) - voiceScoreZh(a))[0] || null;
+}
+function coachEnVoice(){
+  if (!("speechSynthesis" in window)) return null;
+  let want = ""; try{ want = localStorage.getItem("readaloud:coachEnVoice") || ""; }catch(e){}
+  const chosen = want && speechSynthesis.getVoices().find(v=> v.name === want);
+  return chosen || pickVoice(S.voiceGender);
+}
+function coachAllEn(){ const el = document.getElementById("coachAllEn"); return !!(el && el.checked); }
+/* 設定裡的語音選單（語音清單是非同步載入的，載入後再填） */
+function fillVoiceSelects(){
+  if (!("speechSynthesis" in window)) return;
+  const all = speechSynthesis.getVoices();
+  const fill = (id, list, key)=>{
+    const sel = $(id); if (!sel) return;
+    let want = ""; try{ want = localStorage.getItem(key) || ""; }catch(e){}
+    const first = sel.options[0];
+    sel.innerHTML = ""; sel.appendChild(first);
+    list.forEach(v=>{
+      const o = document.createElement("option");
+      o.value = v.name;
+      o.textContent = (/natural|neural|online/i.test(v.name) ? "⭐ " : "") + v.name + `（${v.lang}）`;
+      sel.appendChild(o);
+    });
+    sel.value = list.some(v=> v.name === want) ? want : "";
+  };
+  fill("coachZhVoice", all.filter(v=> voiceScoreZh(v) >= 0).sort((a,b)=> voiceScoreZh(b) - voiceScoreZh(a)), "readaloud:coachZhVoice");
+  const nat = v=> /natural|neural/i.test(v.name) ? 2 : /online|google/i.test(v.name) ? 1 : 0;
+  fill("coachEnVoice", all.filter(v=> /^en/i.test(v.lang)).sort((a,b)=> nat(b) - nat(a) || a.name.localeCompare(b.name)), "readaloud:coachEnVoice");
 }
 function coachNoZh(){ // 語音清單已載入，卻沒有任何中文語音
   if (!("speechSynthesis" in window)) return true;
   const all = speechSynthesis.getVoices();
   return all.length > 0 && !zhVoice();
 }
+/* 片語中間的「...」：句型（not only ... but also）唸成短停頓；動詞片語補上受詞（let someone down） */
+const COACH_PAUSE_W = new Set(["only","also","so","too","such","both","either","neither","whether","not","as","more","less","than","from","between","the","it","is","was","be","if","rather","sooner","hardly","when","what","how","no"]);
+const COACH_STH_W = new Set(["spend","spends","spent","waste","make","made","take","took","put","turn","bring","brought","keep","kept","give","gave","get","got","set","pay","paid","devote","owe"]);
+function coachGapWord(w){
+  const l = w.toLowerCase();
+  if (COACH_PAUSE_W.has(l)) return w + ", ";
+  return w + (COACH_STH_W.has(l) ? " something " : " someone ");
+}
+/* 本題重點英文：正確答案、選項、孩子的選擇、本課單字、句型、課文目標字（解說中提到一律用英文語音） */
+function coachKeyTerms(){
+  const c = coachCtx || {}, raw = [];
+  const add = x=>{ if (x != null && String(x).trim()) raw.push(String(x)); };
+  add(c.answer);
+  (c.picks || []).forEach(p=> String(p).split(/[、]/).forEach(add));
+  (c.options || []).forEach(add);
+  (S.vocab || []).forEach(v=> add(v && v.w));
+  (S.pats || []).forEach(x=> add(x && x.p));
+  let run = [];                                         // 課文中連在一起的目標字（片語）
+  const flush = ()=>{ if (run.length) add(run.join(" ")); run = []; };
+  (S.words || []).forEach(w=>{ if (w && w.tw) run.push(w.norm); else flush(); });
+  flush();
+  const singles = new Set(), phrases = [];
+  raw.forEach(t=>{
+    t = t.replace(/^\s*[（(]\s*[A-Ja-j]\s*[)）]\s*/, "").replace(/（[^）]*）/g, " ");
+    t.split(/…+|\.{3,}|[／/]|\bsb\b|\bsth\b|\bsomeone\b|\bsomething\b|\bone's\b/i).forEach(seg=>{
+      const tk = tokNorms(seg);
+      if (!tk.length || tk.length > 6) return;
+      if (tk.length === 1){ if (tk[0].length >= 2) singles.add(tk[0]); }
+      else phrases.push(tk);
+    });
+  });
+  return {singles: [...singles], phrases};
+}
+function coachIsKey(words, keys){
+  if (!keys) return false;
+  const tk = tokNorms(words.join(" "));
+  if (!tk.length) return false;
+  const eq = (a,b)=> stemMatch(a,b) || stemMatch(b,a);
+  if (tk.some(t=> t.length >= 2 && keys.singles.some(s=> eq(t, s)))) return true;
+  return keys.phrases.some(ph=>{
+    if (tk.length >= 2) return seqPositions(ph, tk, eq).length > 0;      // 兩個字：是某個片語的一段
+    return ph.some(p=> p.length >= 4 && eq(tk[0], p));                  // 一個字：是片語裡的實詞
+  });
+}
+/* 唸稿整理：符號改成口語，括號、引號不唸 */
+function coachSpeech(t){
+  return String(t || "")
+    .replace(/(選項\s*)?[（(]\s*([A-Ja-j])\s*[)）]/g, "選項$2")
+    .replace(/\s*(→|=>|->)\s*/g, "，接著")
+    .replace(/\s*[／/]\s*/g, "或")
+    .replace(/\be\.g\.,?/gi, "例如").replace(/\bvs\.?/gi, "和")
+    .replace(/\b([A-Za-z]+)\s*(?:…+|\.{3,})\s*(?=[A-Za-z])/g, (m, w)=> coachGapWord(w))   // let ... down → let someone down
+    .replace(/([A-Za-z][A-Za-z'’\-]*\s+)(sb|sth)\b/g, (m, a, x)=> a + (x === "sb" ? "someone" : "something"))
+    .replace(/\b(sb|sth)(?=\s+[A-Za-z])/g, x=> x === "sb" ? "someone" : "something")
+    .replace(/\bsb\b/g, "某人").replace(/\bsth\b/g, "某事")
+    .replace(/[＝=]/g, "等於").replace(/…+|\.{3,}/g, "，")
+    .replace(/[「」『』“”"]/g, " ").replace(/[（）()［］\[\]]/g, "，")
+    .replace(/，\s*，+/g, "，").replace(/^\s*，|，\s*(?=[。！？])/g, "")
+    .replace(/\s+/g, " ").replace(/[，\s]+$/, "").trim();
+}
+/* 長的中文段落在句號處切開（Chrome 的線上語音單次超過約 14 秒會被截斷） */
+function coachChunk(parts){
+  const out = [];
+  parts.forEach(p=>{
+    if (p.lang !== "zh" || p.t.length <= 45){ out.push(p); return; }
+    p.t.split(/(?<=[。！？；])/).forEach(x=>{ if (x.trim()) out.push({lang:"zh", t:x.trim()}); });
+  });
+  return out;
+}
 /* 把一段文字切成中文、英文兩種片段 */
-function coachSplitLang(text){
+function coachSplitLang(text, allEn, keys){
   const out = [], re = /[A-Za-z][A-Za-z0-9'’\-]*(?:[ ,]+[A-Za-z0-9][A-Za-z0-9'’\-]*)*/g;
   let last = 0, m;
   while ((m = re.exec(text))){
@@ -4258,7 +4377,21 @@ function coachSplitLang(text){
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({lang:"zh", t: text.slice(last)});
-  return out.map(x=> ({lang: x.lang, t: x.t.replace(/[「」『』（）()]/g, " ").trim()})).filter(x=> /[\p{L}\p{N}]/u.test(x.t));
+  let parts = out.map(x=> ({lang: x.lang, t: x.t.replace(/[「」『』（）()]/g, " ").trim()})).filter(x=> /[\p{L}\p{N}]/u.test(x.t));
+  if (allEn === false){                                   // 順帶提到的 1～2 個英文字由中文語音順著唸；本題重點英文一律用英文語音
+    parts = parts.map(x=>{
+      if (x.lang !== "en") return x;
+      const ws = x.t.split(/[\s,]+/).filter(Boolean);
+      return (ws.length <= 2 && !coachIsKey(ws, keys)) ? {lang:"zh", t:x.t} : x;
+    });
+  }
+  const merged = [];                                        // 相鄰同語言的片段合成一句，唸起來才連貫
+  parts.forEach(x=>{
+    const prev = merged[merged.length-1];
+    if (prev && prev.lang === x.lang) prev.t += (x.lang === "en" ? " " : " ") + x.t;
+    else merged.push({lang: x.lang, t: x.t});
+  });
+  return merged;
 }
 /* 解說中引用的英文（2 個字以上，或單一個 4 個字母以上的字），在課文裡找出來 */
 function coachFindClues(text){
@@ -4311,16 +4444,16 @@ function coachNextItem(token){
   if (!P || P.token !== token) return;
   if (P.i >= P.items.length){ coachPlay = null; coachClearMarks(); coachPlayBar(); return; }
   const it = P.items[P.i];
-  coachMark(it.el, it.text);
-  const parts = [{lang:"zh", t: it.label}].concat(coachSplitLang(it.text)).filter(x=> x.t);
+  if (it.el) coachMark(it.el, it.text); else coachClearMarks();   // 試聽不標課文
+  const parts = coachChunk(coachSplitLang(coachSpeech((it.intro || "") + " " + it.text), coachAllEn() ? true : false, it.el ? coachKeyTerms() : null));
   let k = 0;
   const speakNext = ()=>{
     if (!coachPlay || coachPlay.token !== token) return;
     if (k >= parts.length){ P.i++; setTimeout(()=> coachNextItem(token), 350); return; }
     const p = parts[k++];
     const u = new SpeechSynthesisUtterance(p.t);
-    if (p.lang === "en"){ u.lang = $("recLang").value; const v = pickVoice(S.voiceGender); if (v) u.voice = v; }
-    else { u.lang = "zh-TW"; const v = zhVoice(); if (v) u.voice = v; }
+    if (p.lang === "en"){ const v = coachEnVoice(); u.lang = v ? v.lang : $("recLang").value; if (v) u.voice = v; }
+    else { const v = zhVoice(); u.lang = v ? v.lang.replace("_","-") : "zh-TW"; if (v) u.voice = v; }
     u.rate = coachRate(p.lang);                     // 每一小段開始時才讀語速：調整後馬上生效
     let done = false;
     const next = ()=>{ if (done) return; done = true; speakNext(); };
@@ -4357,8 +4490,20 @@ function coachPlayBar(){
     }, `點一下切換${name}的語速（${COACH_RATES[lang].join("／")}），下一句就生效`);
   });
 }
+/* 播放順序與口語串場：不唸「題意」「線索」這些標籤，改用老師講解的說法 */
 function coachSections(){
-  return [...document.querySelectorAll("#coachBox .co-sec[data-say]")].map(el=>({el, label: el.dataset.label || "", text: el.dataset.say || ""}));
+  const c = coachCtx;
+  return [...document.querySelectorAll("#coachBox .co-sec[data-say]")].map((el, i)=>{
+    const k = el.dataset.k || "", opt = el.dataset.opt || "";
+    const shortOpt = opt && opt.split(/\s+/).length <= 4;
+    const intro = k === "gist" ? `我們來看第 ${c ? c.num : ""} 題。先看這句在說什麼：`
+      : k === "clue" ? "線索在這裡："
+      : k === "why" ? "所以要選這個答案，因為"
+      : k === "wrong" ? (shortOpt ? `那為什麼不是 ${opt} 呢？` : "那為什麼不是這一句呢？")
+      : k === "tip" ? "最後，下次遇到這種題目："
+      : (el.dataset.label || "");
+    return {el, label: el.dataset.label || "", intro, text: el.dataset.say || ""};
+  });
 }
 function renderCoachPractice(p, parent){
   const box = document.createElement("div"); box.className = "co-prac";
@@ -6995,6 +7140,17 @@ function rebatch(){
 }
 try{ const bm = localStorage.getItem("readaloud:batchMax"); if (bm) $("batchMax").value = bm; }catch(e){}
 try{ const gm = localStorage.getItem("readaloud:genModel"); if (gm === "lite" || gm === "quality") $("genModel").value = gm; }catch(e){}
+if ("speechSynthesis" in window){
+  fillVoiceSelects();
+  try{ speechSynthesis.addEventListener("voiceschanged", fillVoiceSelects); }catch(e){}
+}
+[["coachZhVoice","readaloud:coachZhVoice"],["coachEnVoice","readaloud:coachEnVoice"]].forEach(([id,key])=>{
+  $(id).onchange = ()=>{ try{ localStorage.setItem(key, $(id).value); }catch(e){} };
+});
+try{ $("coachAllEn").checked = localStorage.getItem("readaloud:coachAllEn") === "1"; }catch(e){}
+$("coachAllEn").onchange = ()=>{ try{ localStorage.setItem("readaloud:coachAllEn", $("coachAllEn").checked ? "1" : "0"); }catch(e){} };
+$("btnTryZh").onclick = ()=> coachStart([{el:null, label:"", intro:"", text:"我們來看第 3 題。先看這句在說什麼：前一句說下大雨，後一句說比賽取消，所以要選 therefore。"}]);
+$("btnTryEn").onclick = ()=> coachStart([{el:null, label:"", intro:"", text:"線索在這裡：in fact it often does the opposite"}]);
 $("genModel").onchange = ()=>{ try{ localStorage.setItem("readaloud:genModel", $("genModel").value); }catch(e){} };
 $("batchMax").onchange = ()=>{
   $("batchMax").value = String(scanMax());
