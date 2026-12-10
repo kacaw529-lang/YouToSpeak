@@ -4364,7 +4364,7 @@ function coachIsKey(words, keys){
 /* 唸稿整理：符號改成口語，括號、引號不唸 */
 function coachSpeech(t){
   return String(t || "")
-    .replace(/(選項\s*)?[（(]\s*([A-Ja-j])\s*[)）]/g, "選項$2")
+    .replace(/(選項\s*)?[（(]\s*([A-Ja-j])\s*[)）]/g, (m, a, L)=> "選項" + String.fromCharCode(L.toUpperCase().charCodeAt(0) + 0xFEE0))   // 全形字母：選項Ａ整個由中文語音唸，不會和後面的英文黏在一起
     .replace(/\s*(→|=>|->)\s*/g, "，接著")
     .replace(/\s*[／/]\s*/g, "或")
     .replace(/\be\.g\.,?/gi, "例如").replace(/\bvs\.?/gi, "和")
@@ -4400,12 +4400,12 @@ function coachSplitLang(text, allEn, keys){
   out.map(x=> ({lang: x.lang, t: x.t.replace(/[「」『』（）()]/g, " ").trim()})).forEach(x=>{
     const prev = parts[parts.length-1];
     if (/[\p{L}\p{N}]/u.test(x.t)){
-      const lead = prev && prev.lang === "en" && x.lang === "zh" && x.t.match(/^\s*[？！?!]+/);   // 開頭的「？」歸給前面的英文，中文語音不從標點開始
-      if (lead){ prev.t += lead[0].replace(/\s+/g, "").replace(/？/g, "?").replace(/！/g, "!"); x.t = x.t.slice(lead[0].length).replace(/^[，、；。\s]+/, "").trim(); }
+      const lead = prev && prev.lang === "en" && x.lang === "zh" && x.t.match(/^[\s？！?!，、；。,.;]+/);   // 英文後面的標點不唸：英文平鋪直敘，中文語音也不從標點開始
+      if (lead) x.t = x.t.slice(lead[0].length).trim();
       parts.push(x); return;
     }
-    const pm = (x.t.match(/[？！?!]/g) || []).join("").slice(0, 1);   // 只有標點：接在前一段後面（保留問句語調與停頓）
-    if (prev && pm && !/[？！?!]$/.test(prev.t)) prev.t += prev.lang === "en" ? pm.replace("？", "?").replace("！", "!") : pm;
+    const pm = (x.t.match(/[？！]/g) || []).join("").slice(0, 1);   // 只有標點：中文後面的問號保留語調；英文後面的不唸
+    if (prev && pm && prev.lang === "zh" && !/[？！]$/.test(prev.t)) prev.t += pm;
   });
   if (allEn === false){                                   // 順帶提到的 1～2 個英文字由中文語音順著唸；本題重點英文一律用英文語音
     parts = parts.map(x=>{
@@ -4474,7 +4474,10 @@ function coachNextItem(token){
   if (P.i >= P.items.length){ coachPlay = null; coachClearMarks(); coachPlayBar(); return; }
   const it = P.items[P.i];
   if (it.el) coachMark(it.el, it.text); else coachClearMarks();   // 試聽不標課文
-  const parts = coachChunk(coachSplitLang(coachSpeech((it.intro || "") + " " + it.text), coachAllEn() ? true : false, it.el ? coachKeyTerms() : null));
+  const allEn = coachAllEn() ? true : false, keys = it.el ? coachKeyTerms() : null;
+  const A = it.intro ? coachSplitLang(coachSpeech(it.intro), allEn, keys) : [], B = coachSplitLang(coachSpeech(it.text), allEn, keys);
+  if (A.length && B.length && A[A.length-1].lang === "zh" && B[0].lang === "zh"){ A[A.length-1].t += " " + B[0].t; B.shift(); }   // 中文接中文：合成一句唸
+  const parts = coachChunk(A.concat(B));                     // 英文接英文（為什麼不是 or ＋ or 表示…）分開唸，不黏成「or or」
   let k = 0;
   const speakNext = ()=>{
     if (!coachPlay || coachPlay.token !== token) return;
@@ -4523,12 +4526,12 @@ function coachPlayBar(){
 function coachSections(){
   const c = coachCtx;
   return [...document.querySelectorAll("#coachBox .co-sec[data-say]")].map((el, i)=>{
-    const k = el.dataset.k || "", opt = el.dataset.opt || "";
+    const k = el.dataset.k || "", opt = (el.dataset.opt || "").replace(/^\s*[（(]?\s*[A-Ja-j]\s*[)）.]\s*/, "").trim();   // 唸的時候去掉 (A)：直接說單字
     const shortOpt = opt && opt.split(/\s+/).length <= 4;
     const intro = k === "gist" ? `我們來看第 ${c ? c.num : ""} 題。先看這句在說什麼：`
       : k === "clue" ? "線索在這裡："
       : k === "why" ? "所以要選這個答案，因為"
-      : k === "wrong" ? (shortOpt ? `那為什麼不是 ${opt}？` : "那為什麼不是這一句呢？")
+      : k === "wrong" ? (shortOpt ? `那為什麼不是 ${opt}` : "那為什麼不是這一句呢？")
       : k === "tip" ? "最後，下次遇到這種題目："
       : (el.dataset.label || "");
     return {el, label: el.dataset.label || "", intro, text: el.dataset.say || ""};
