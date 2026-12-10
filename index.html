@@ -4377,7 +4377,17 @@ function coachSplitLang(text, allEn, keys){
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({lang:"zh", t: text.slice(last)});
-  let parts = out.map(x=> ({lang: x.lang, t: x.t.replace(/[「」『』（）()]/g, " ").trim()})).filter(x=> /[\p{L}\p{N}]/u.test(x.t));
+  let parts = [];
+  out.map(x=> ({lang: x.lang, t: x.t.replace(/[「」『』（）()]/g, " ").trim()})).forEach(x=>{
+    const prev = parts[parts.length-1];
+    if (/[\p{L}\p{N}]/u.test(x.t)){
+      const lead = prev && prev.lang === "en" && x.lang === "zh" && x.t.match(/^\s*[？！?!]+/);   // 開頭的「？」歸給前面的英文，中文語音不從標點開始
+      if (lead){ prev.t += lead[0].replace(/\s+/g, "").replace(/？/g, "?").replace(/！/g, "!"); x.t = x.t.slice(lead[0].length).replace(/^[，、；。\s]+/, "").trim(); }
+      parts.push(x); return;
+    }
+    const pm = (x.t.match(/[？！?!]/g) || []).join("").slice(0, 1);   // 只有標點：接在前一段後面（保留問句語調與停頓）
+    if (prev && pm && !/[？！?!]$/.test(prev.t)) prev.t += prev.lang === "en" ? pm.replace("？", "?").replace("！", "!") : pm;
+  });
   if (allEn === false){                                   // 順帶提到的 1～2 個英文字由中文語音順著唸；本題重點英文一律用英文語音
     parts = parts.map(x=>{
       if (x.lang !== "en") return x;
@@ -4499,7 +4509,7 @@ function coachSections(){
     const intro = k === "gist" ? `我們來看第 ${c ? c.num : ""} 題。先看這句在說什麼：`
       : k === "clue" ? "線索在這裡："
       : k === "why" ? "所以要選這個答案，因為"
-      : k === "wrong" ? (shortOpt ? `那為什麼不是 ${opt} 呢？` : "那為什麼不是這一句呢？")
+      : k === "wrong" ? (shortOpt ? `那為什麼不是 ${opt}？` : "那為什麼不是這一句呢？")
       : k === "tip" ? "最後，下次遇到這種題目："
       : (el.dataset.label || "");
     return {el, label: el.dataset.label || "", intro, text: el.dataset.say || ""};
