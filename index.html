@@ -568,6 +568,7 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
 .co-prac .gopt.co-right{border-color:var(--done-ink);background:var(--done-bg)}
 .co-pfb{margin-top:4px;font-size:.86rem}
 .co-why{margin-left:6px}
+.w.cw{cursor:help}
 .gapfb .co-why{margin-top:4px}
 /* ===== 版面：窄螢幕照原本順序；寬螢幕（筆電）左課文、右側欄 ===== */
 #side{display:contents}
@@ -2304,7 +2305,12 @@ function render(){
       sp.className="w";
       sp.textContent=w.display;
       sp.title="點一下從這個詞開始練";
-      sp.onclick=()=>{ if (hardActive(seg.wi)) showHardPop(seg.wi); else jumpTo(seg.wi); };
+      sp.onclick=()=>{
+        const gg = coachGapAt(seg.wi);
+        if (gg) openCoachGap(gg, {review: true});            // 回頭看前面的題目：打開那一題的解析
+        else if (hardActive(seg.wi)) showHardPop(seg.wi);
+        else jumpTo(seg.wi);
+      };
       w.el=sp;
       en.appendChild(sp);
       en.appendChild(document.createTextNode(" "));
@@ -2361,8 +2367,10 @@ function paint(){
     const w = S.words[i];
     if (!w || !w.el) continue;
     w.el.className="w";
+    w.el.title = "點一下從這個詞開始練";
     if (w.tw) w.el.classList.add("tw");
     else if (hardActive(i)){ w.el.classList.add("hw"); w.el.title = "難字：點一下看意思、聽發音"; }
+    if (coachGapAt(i)){ w.el.classList.add("cw"); w.el.title = "點一下看這一題的解析"; }
     if (w.gap >= 0){
       if (maskedWord(i)) w.el.classList.add("gaph");
       else if (!S.gaps[w.gap].trans || w.kp) w.el.classList.add("gapans");   // 中譯英只標評分點
@@ -3990,8 +3998,9 @@ function coachValidFollow(d){
   const a = String(d.answer || "").trim();
   let p = d.practice;
   if (p && typeof p === "object"){
-    const opts = (Array.isArray(p.options) ? p.options : []).map(x=> String(x).trim()).filter(Boolean).slice(0, 5);
-    const ans = String(p.answer || "").trim();
+    const strip = x=> String(x || "").trim().replace(/^\(?[A-Ea-e]\)\s*|^[A-E][.、:：]\s*/, "").trim();
+    const opts = (Array.isArray(p.options) ? p.options : []).map(strip).filter(Boolean).slice(0, 5);
+    const ans = strip(p.answer);
     p = (String(p.question || "").trim() && opts.length >= 2 && opts.some(o=> tokNorms(o).join(" ") === tokNorms(ans).join(" ")))
       ? {question: String(p.question).trim(), options: opts, answer: ans, why: String(p.why || "").trim()} : null;
   } else p = null;
@@ -4014,13 +4023,29 @@ function coachWhyBtn(onclick, label){
   b.onclick = e=>{ e.stopPropagation(); onclick(); };
   return b;
 }
+/* 課文中的這個字，是不是一題「可以看解析」的答案：
+   已作答（逐詞挑戰）、影子跟讀時答案已顯示，或之前問過解析；還沒作答的題目不給看（避免先看答案） */
+function coachGapAt(wi){
+  const w = S.words[wi];
+  if (!w || !(w.gap >= 0)) return null;
+  const g = S.gaps[w.gap];
+  if (!g || g.trans) return null;
+  if (g.resolved || g.coach || g.coachSaved) return g;
+  if (!gapsOn() && S.qtype && S.qtype !== "trans") return g;     // 影子跟讀：答案本來就看得到
+  return null;
+}
 function openCoachGap(g, opt){
-  if (!g || g.trans || !g.resolved) return;
+  if (!g || g.trans) return;
+  opt = opt || {};
+  if (!g.resolved && !opt.review) return;
   const c = gapCtx(g);
+  if (g.coach && g.coach.picks){ if (!c.picks.length) c.picks = g.coach.picks; if (!g.resolved) c.state = g.coach.state; }   // 重新開始後仍記得當時選了什麼
+  if (!g.resolved && !(g.coach && g.coach.picks)) c.state = "review";
   c.exp = (g.coach && g.coach.exp) || null; c.thread = (g.coach && g.coach.thread) || [];
+  c.manual = !!opt.review;
   c.saved = !c.exp && g.coachSaved ? true : false;
   if (c.saved) c.exp = g.coachSaved;
-  c.fromResults = !!(opt && opt.fromResults);
+  c.fromResults = !!opt.fromResults;
   const el = coachEl();
   const sent = g.el && g.el.closest ? g.el.closest(".sent") : null;
   if (!coachWide() && sent) sent.after(el);
@@ -4043,7 +4068,7 @@ function showCoach(c){
   const el = coachEl();
   el.hidden = false;
   try{ el.scrollIntoView({block: coachWide() ? "nearest" : "start", behavior:"smooth"}); }catch(e){}   // 手機：捲到解析開頭，不被下方控制列擋住
-  if (!c.exp) coachExplain(c);
+  if (!c.exp && !c.manual) coachExplain(c);                // 回頭點題目時不自動花 AI，按了才問
 }
 async function coachExplain(c, force){
   if (force){ c.exp = null; c.saved = false; }
@@ -4074,7 +4099,7 @@ async function coachFollow(c, text){
 }
 /* ---------- 保存：題目上＋錯題本 ---------- */
 function coachStore(c){
-  const pack = {exp: c.exp, thread: c.thread};
+  const pack = {exp: c.exp, thread: c.thread, picks: c.picks, state: c.state};
   if (c.kind === "gap"){
     c.g.coach = pack;
     if (c.exp) wbAttachCoach(c.g, c.exp);
@@ -4111,10 +4136,12 @@ function renderCoach(){
   const head = add("div", null, "co-head");
   add("span", `🙋 第 (${c.num}) 題為什麼？`, "co-title", head);
   if (c.fromResults){ const back = add("button", "↩ 回到結果", "mini", head); back.onclick = ()=>{ $("overlay").classList.add("show"); }; }
+  if (c.kind === "gap" && c.manual){ const j = add("button", "▶ 從這題練", "mini", head); j.title = "從這一題開始練"; j.onclick = ()=>{ hideCoach(); jumpTo(c.g.start); }; }
   const x = add("button", "✕", "mini co-x", head); x.title = "關閉"; x.setAttribute("aria-label", "關閉解析"); x.onclick = hideCoach;
   const res = add("div", null, "co-res");
   if (c.state === "ok") add("div", "✅ 你一次就答對了。看看怎麼確定，下次更快。", "co-ok", res);
   else if (c.picks.length) add("div", `❌ 你選：${c.picks.join("、")}`, "co-bad", res);
+  else if (c.state === "review" || c.state === "pending") add("div", "📖 複習這一題", "co-ok", res);
   else add("div", c.state === "skipped" ? "⏭ 這題你跳過了" : "👀 這題你看了答案", "co-bad", res);
   add("div", `✔ 正確：${c.answer}`, "co-good", res);
   if (c.err === "NOKEY"){
@@ -4124,6 +4151,12 @@ function renderCoach(){
     return;
   }
   if (c.loading && !c.exp){ add("div", "🤖 AI 正在看這一題…（約 3～5 秒）", "co-status"); }
+  if (!c.exp && !c.loading && !c.err){                     // 回頭點題目：先給提示，要詳細解析再按
+    if (c.why) add("div", "💡 " + c.why, "co-sec");
+    const b = add("button", "🙋 請 AI 解析這一題", "primary", el);
+    b.onclick = ()=> coachExplain(c);
+    return;
+  }
   const st = add("div", "", "co-status"); st.hidden = true;
   if (c.exp){
     if (c.saved) add("div", "（之前存下的解析）", "co-saved");
