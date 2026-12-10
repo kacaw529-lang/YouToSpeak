@@ -569,6 +569,12 @@ footer{padding:10px 22px 18px;text-align:center;font-size:.75rem;color:var(--ink
 .co-pfb{margin-top:4px;font-size:.86rem}
 .co-why{margin-left:6px}
 .w.cw{cursor:help}
+.w.cfocus{outline:2.5px solid #5B8FD6;outline-offset:2px;border-radius:6px}
+.w.chl{background:#FFE49A !important;border-radius:6px;box-shadow:0 0 0 2px #F3C64B}
+.co-play{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+.co-sec.co-on,.co-a.co-on{background:#EAF2FC;border-left-color:#5B8FD6}
+.co-pmsg{color:#8A5A00;font-size:.84rem;margin:2px 0 6px}
+.co-say{margin-left:6px;padding:0 7px}
 .gapfb .co-why{margin-top:4px}
 /* ===== 版面：窄螢幕照原本順序；寬螢幕（筆電）左課文、右側欄 ===== */
 #side{display:contents}
@@ -2371,6 +2377,7 @@ function paint(){
     if (w.tw) w.el.classList.add("tw");
     else if (hardActive(i)){ w.el.classList.add("hw"); w.el.title = "難字：點一下看意思、聽發音"; }
     if (coachGapAt(i)){ w.el.classList.add("cw"); w.el.title = "點一下看這一題的解析"; }
+    if (w.gap >= 0 && w.gap === S.coachGap && coachCtx) w.el.classList.add("cfocus");
     if (w.gap >= 0){
       if (maskedWord(i)) w.el.classList.add("gaph");
       else if (!S.gaps[w.gap].trans || w.kp) w.el.classList.add("gapans");   // 中譯英只標評分點
@@ -3891,7 +3898,13 @@ function coachEl(){
   if (!el){ el = document.createElement("div"); el.id = "coachBox"; el.hidden = true; $("side").insertBefore(el, $("essayBox")); }
   return el;
 }
-function hideCoach(){ const el = $("coachBox"); if (el) el.hidden = true; coachCtx = null; }
+function hideCoach(){ const el = $("coachBox"); if (el) el.hidden = true; coachCtx = null; coachFocus(null); if (typeof coachStop === "function" && coachPlay) coachStop(); }
+/* 課文中標出目前解析的是哪一題 */
+function coachFocus(g){
+  document.querySelectorAll("#reader .cfocus").forEach(e=> e.classList.remove("cfocus"));
+  S.coachGap = g ? g.id : -1;
+  if (g) for (let k=g.start; k<g.start+g.len; k++){ const w = S.words[k]; if (w && w.el) w.el.classList.add("cfocus"); }
+}
 function coachWide(){ return !!(window.matchMedia && window.matchMedia("(min-width:1100px)").matches); }
 /* ---------- 題目內容（送給 AI） ---------- */
 function gapList(g){ return g.inline ? g.opts : S.bank; }
@@ -4011,8 +4024,12 @@ async function coachAI(prompt){
   if (!key) throw new Error("NOKEY");
   const data = await geminiCall(key, prompt, sec=> coachStatus(`AI 忙碌中，${sec} 秒後自動重試…`), {json: true, temperature: 0.3});
   const text = (((data.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||"").join("") || "";
-  try{ return JSON.parse(text.replace(/```json|```/g,"").trim()); }
-  catch(e){ throw new Error("AI 回傳的內容不完整，請再按一次。"); }
+  const t = text.replace(/```json|```/g,"").trim();
+  try{ return JSON.parse(t); }catch(e){}
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");                // 前後多了文字：取出中間的 JSON
+  if (a >= 0 && b > a){ try{ return JSON.parse(t.slice(a, b+1)); }catch(e){} }
+  if (t && !/^[\[{]/.test(t)) return {answer: t.slice(0, 600), _plain: true};   // 純文字回答：追問時直接當作回答
+  throw new Error("AI 回傳的內容不完整，請再按一次。");
 }
 function coachStatus(t){ const s = document.querySelector("#coachBox .co-status"); if (s){ s.textContent = t; s.hidden = !t; } }
 /* ---------- 打開 ---------- */
@@ -4046,6 +4063,11 @@ function openCoachGap(g, opt){
   c.saved = !c.exp && g.coachSaved ? true : false;
   if (c.saved) c.exp = g.coachSaved;
   c.fromResults = !!opt.fromResults;
+  if (opt.review || opt.fromResults){                       // 上方回饋列同步成這一題（不再停在最後作答的那題）
+    const st = c.state, icon = {ok:"✅", hint:"🟡", shown:"👀", skipped:"⏭"}[st] || "📖";
+    gapSay(`${icon} (${g.num}) ${g.ans}` + (g.why ? `：${g.why}` : ""), st === "ok" ? "ok" : (st === "hint" || st === "shown") ? "hint" : "");
+  }
+  coachFocus(g);
   const el = coachEl();
   const sent = g.el && g.el.closest ? g.el.closest(".sent") : null;
   if (!coachWide() && sent) sent.after(el);
@@ -4092,8 +4114,9 @@ async function coachFollow(c, text){
     const f = coachValidFollow(await coachAI(coachFollowPrompt(c, text)));
     if (!f) throw new Error("AI 沒有回答到問題，請換個說法再問一次。");
     c.thread.push({q: text, a: f.answer, p: f.practice});
+    c.retryQ = "";
     coachStore(c);
-  }catch(err){ c.err = err.message === "NOKEY" ? "NOKEY" : err.message; }
+  }catch(err){ c.err = err.message === "NOKEY" ? "NOKEY" : err.message; c.retryQ = text; }
   c.loading = false; c.pending = "";
   if (coachCtx === c) renderCoach();
 }
@@ -4131,6 +4154,7 @@ function wbAttachCoachRead(q, exp){
 function renderCoach(){
   const c = coachCtx, el = coachEl();
   if (!c) return;
+  if (coachPlay) coachStop();                                // 內容換了：停止正在播放的解說
   el.innerHTML = "";
   const add = (tag, text, cls, parent)=>{ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; (parent || el).appendChild(e); return e; };
   const head = add("div", null, "co-head");
@@ -4160,7 +4184,10 @@ function renderCoach(){
   const st = add("div", "", "co-status"); st.hidden = true;
   if (c.exp){
     if (c.saved) add("div", "（之前存下的解析）", "co-saved");
-    const sec = (label, text)=>{ if (!text) return; const d = add("div", null, "co-sec"); add("b", label, null, d); d.appendChild(document.createTextNode(text)); };
+    add("div", null, "co-play");
+    const pm = add("div", "", "co-pmsg"); pm.hidden = true;
+    const sec = (label, text)=>{ if (!text) return; const d = add("div", null, "co-sec"); add("b", label, null, d); d.appendChild(document.createTextNode(text));
+      d.dataset.label = label.trim(); d.dataset.say = text; };
     sec("題意　", c.exp.gist);
     sec("線索　", c.exp.clue);
     sec("為什麼選它　", c.exp.why);
@@ -4169,18 +4196,24 @@ function renderCoach(){
     if (c.saved){ const r = add("button", "🔄 重新請 AI 解析", "mini", el); r.onclick = ()=> coachExplain(c, true); }
   }
   if (c.err){
-    add("div", "⚠️ " + c.err, "co-err");
+    add("div", "⚠️ " + (c.retryQ ? `「${c.retryQ}」沒有問成功：` : "") + c.err, "co-err");
     const r = add("button", "↻ 再試一次", "mini", el);
-    r.onclick = ()=> c.exp ? (c.pending ? coachFollow(c, c.pending) : renderCoach()) : coachExplain(c);
+    r.onclick = ()=> (c.exp && c.retryQ) ? coachFollow(c, c.retryQ) : coachExplain(c);
   }
   // 追問紀錄
   c.thread.forEach(m=>{
     const qd = add("div", null, "co-q"); qd.textContent = "🙋 " + m.q;
-    if (m.a){ const ad = add("div", null, "co-a"); ad.textContent = m.a; }
+    if (m.a){
+      const ad = add("div", null, "co-a"); ad.textContent = m.a;
+      const sp = document.createElement("button"); sp.type = "button"; sp.className = "mini co-say"; sp.textContent = "🔊"; sp.title = "唸這段回答";
+      sp.onclick = ()=> coachStart([{el: ad, label: "", text: m.a}]);
+      ad.appendChild(sp);
+    }
     if (m.p) renderCoachPractice(m.p, el);
   });
   if (c.loading && c.exp) add("div", `🤖 AI 正在回答「${c.pending}」…`, "co-status");
   if (!c.exp) return;
+  coachPlayBar();
   const chips = add("div", null, "co-chips");
   [["再簡單一點", "請用更簡單的方式再解釋一次，可以用生活例子。"], ["給我一題類似的", "請給我一題同一個考點的類似題。"], ["怎麼記比較快？", "這個考點有什麼好記的方法？"]].forEach(([label, q])=>{
     const b = add("button", label, "mini", chips); b.disabled = !!c.loading; b.onclick = ()=> coachFollow(c, q);
@@ -4194,6 +4227,130 @@ function renderCoach(){
   const go = ()=>{ const v = inp.value.trim(); if (!v){ inp.placeholder = "先打字再送出"; inp.focus(); return; } coachFollow(c, v); };
   send.onclick = go;
   inp.addEventListener("keydown", e=>{ if (e.key === "Enter" && !e.isComposing){ e.preventDefault(); go(); } });
+}
+/* ---------- 播放解說：中文用中文語音、英文片段用英文語音；唸到哪段亮哪段，課文中的英文線索字同步標黃 ---------- */
+const COACH_RATES = [0.8, 1.0, 1.2];
+let coachPlay = null;          // {token, items, i, paused}
+function coachRate(){ try{ const r = parseFloat(localStorage.getItem("readaloud:coachRate")); return COACH_RATES.includes(r) ? r : 1.0; }catch(e){ return 1.0; } }
+function zhVoice(){
+  if (!("speechSynthesis" in window)) return null;
+  const all = speechSynthesis.getVoices();
+  return all.find(v=> /zh[-_]TW/i.test(v.lang)) || all.find(v=> /zh[-_](HK|Hant)/i.test(v.lang)) || all.find(v=> /^zh/i.test(v.lang)) || null;
+}
+function coachNoZh(){ // 語音清單已載入，卻沒有任何中文語音
+  if (!("speechSynthesis" in window)) return true;
+  const all = speechSynthesis.getVoices();
+  return all.length > 0 && !zhVoice();
+}
+/* 把一段文字切成中文、英文兩種片段 */
+function coachSplitLang(text){
+  const out = [], re = /[A-Za-z][A-Za-z0-9'’\-]*(?:[ ,]+[A-Za-z0-9][A-Za-z0-9'’\-]*)*/g;
+  let last = 0, m;
+  while ((m = re.exec(text))){
+    if (m.index > last) out.push({lang:"zh", t: text.slice(last, m.index)});
+    out.push({lang:"en", t: m[0]});
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({lang:"zh", t: text.slice(last)});
+  return out.map(x=> ({lang: x.lang, t: x.t.replace(/[「」『』（）()]/g, " ").trim()})).filter(x=> /[\p{L}\p{N}]/u.test(x.t));
+}
+/* 解說中引用的英文（2 個字以上，或單一個 4 個字母以上的字），在課文裡找出來 */
+function coachFindClues(text){
+  const L = lv(), hits = [];
+  const runs = (String(text).match(/[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)*/g) || [])
+    .map(r=> tokNorms(r)).filter(p=> p.length >= 2 || (p.length === 1 && p[0].length >= 4));
+  if (!runs.length) return hits;
+  const norms = [];
+  for (let i=L.wordStart; i<L.wordEnd; i++) norms.push(S.words[i].norm);
+  runs.forEach(pat=>{
+    // 太長的引句只比對前 8 個字，避免標到整段
+    const p = pat.slice(0, 8);
+    seqPositions(norms, p, (a,b)=>a===b).slice(0, 2).forEach(pos=>{
+      for (let k=0; k<p.length; k++) hits.push(L.wordStart + pos + k);
+    });
+  });
+  return [...new Set(hits)];
+}
+function coachClearMarks(){
+  document.querySelectorAll("#reader .chl").forEach(e=> e.classList.remove("chl"));
+  document.querySelectorAll("#coachBox .co-on").forEach(e=> e.classList.remove("co-on"));
+}
+function coachMark(el, text){
+  coachClearMarks();
+  if (el){ el.classList.add("co-on"); try{ el.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(e){} }
+  const hits = coachFindClues(text);
+  hits.forEach(i=>{ const w = S.words[i]; if (w && w.el) w.el.classList.add("chl"); });
+  if (hits.length){ const w = S.words[hits[0]]; if (w && w.el) try{ w.el.scrollIntoView({block:"center", behavior:"smooth"}); }catch(e){} }
+}
+function coachStop(){
+  if (coachPlay){ coachPlay.token = -1; coachPlay = null; }
+  try{ speechSynthesis.cancel(); }catch(e){}
+  coachClearMarks();
+  coachPlayBar();
+}
+/* items: [{el, label, text}] */
+function coachStart(items){
+  if (S.running){ coachMsg("練習進行中麥克風開著，請先按「⏸ 暫停」再播放解說（不然解說會被當成你在唸）。"); return; }
+  if (!("speechSynthesis" in window)){ coachMsg("這個瀏覽器不支援語音播放，請改用電腦版 Chrome 或 Edge。"); return; }
+  if (coachNoZh()){ coachMsg("這台裝置沒有中文語音，無法播放解說。Windows 可在「設定 → 時間與語言 → 語音」加裝中文語音。"); return; }
+  coachStop();
+  const token = Date.now();
+  coachPlay = {token, items, i: 0, paused: false};
+  coachMsg("");
+  coachPlayBar();
+  coachNextItem(token);
+}
+function coachNextItem(token){
+  const P = coachPlay;
+  if (!P || P.token !== token) return;
+  if (P.i >= P.items.length){ coachPlay = null; coachClearMarks(); coachPlayBar(); return; }
+  const it = P.items[P.i];
+  coachMark(it.el, it.text);
+  const parts = [{lang:"zh", t: it.label}].concat(coachSplitLang(it.text)).filter(x=> x.t);
+  let k = 0;
+  const speakNext = ()=>{
+    if (!coachPlay || coachPlay.token !== token) return;
+    if (k >= parts.length){ P.i++; setTimeout(()=> coachNextItem(token), 350); return; }
+    const p = parts[k++];
+    const u = new SpeechSynthesisUtterance(p.t);
+    if (p.lang === "en"){ u.lang = $("recLang").value; const v = pickVoice(S.voiceGender); if (v) u.voice = v; }
+    else { u.lang = "zh-TW"; const v = zhVoice(); if (v) u.voice = v; }
+    u.rate = coachRate();
+    let done = false;
+    const next = ()=>{ if (done) return; done = true; speakNext(); };
+    u.onend = next;
+    u.onerror = e=>{ if (e && e.error === "interrupted" && !coachPlay) return; next(); };
+    speechSynthesis.speak(u);
+  };
+  speakNext();
+}
+function coachPause(){
+  if (!coachPlay) return;
+  coachPlay.paused = !coachPlay.paused;
+  try{ coachPlay.paused ? speechSynthesis.pause() : speechSynthesis.resume(); }catch(e){}
+  coachPlayBar();
+}
+function coachMsg(t){ const s = document.querySelector("#coachBox .co-pmsg"); if (s){ s.textContent = t; s.hidden = !t; } }
+/* 播放控制列：在解析上方 */
+function coachPlayBar(){
+  const bar = document.querySelector("#coachBox .co-play");
+  if (!bar) return;
+  bar.innerHTML = "";
+  const btn = (t, fn, title)=>{ const b = document.createElement("button"); b.type = "button"; b.className = "mini"; b.textContent = t; if (title) b.title = title; b.onclick = fn; bar.appendChild(b); return b; };
+  if (!coachPlay){
+    btn("🔊 播放解說", ()=> coachStart(coachSections()), "從題意開始，一段一段唸給你聽；課文中的線索字會同步標出來").classList.add("primary");
+  } else {
+    btn(coachPlay.paused ? "▶ 繼續" : "⏸ 暫停", coachPause);
+    btn("⏹ 停止", coachStop);
+  }
+  btn(`語速 ${coachRate().toFixed(1)}`, ()=>{
+    const r = COACH_RATES[(COACH_RATES.indexOf(coachRate()) + 1) % COACH_RATES.length];
+    try{ localStorage.setItem("readaloud:coachRate", String(r)); }catch(e){}
+    coachPlayBar();
+  }, "下一段開始改用新的語速");
+}
+function coachSections(){
+  return [...document.querySelectorAll("#coachBox .co-sec[data-say]")].map(el=>({el, label: el.dataset.label || "", text: el.dataset.say || ""}));
 }
 function renderCoachPractice(p, parent){
   const box = document.createElement("div"); box.className = "co-prac";
@@ -4608,6 +4765,7 @@ $("btnVoice").onclick = ()=>{
 };
 function demonstrate(word){
   if (!("speechSynthesis" in window)) return;
+  if (coachPlay) coachStop();
   // 播音期間關閉辨識與錄音，避免電腦自己的聲音被聽進去、錄進去
   S.speaking = true;
   fluBreak(); // 示範期間不列入學生的朗讀時間
@@ -4640,6 +4798,7 @@ function demonstrate(word){
 }
 /* 結果畫面用：單純唸出文字，不涉及練習狀態 */
 function speakText(text, gender){
+  if (typeof coachPlay !== "undefined" && coachPlay) coachStop();   // 別的聲音要播：解說先停
   if (!("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
   speechSynthesis.speak(makeUtterance(text, gender));
@@ -4889,6 +5048,7 @@ function resolveSentence(){
 
 /* ===================== 練習流程 ===================== */
 btnStart.onclick = ()=>{
+  if (coachPlay) coachStop();                                 // 開始練習：先停掉解說，免得被麥克風聽到
   if (S.running){ stopSession(false); return; }
   if (!S.words.length) return;
   hideNotice();
