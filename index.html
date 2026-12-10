@@ -4229,9 +4229,15 @@ function renderCoach(){
   inp.addEventListener("keydown", e=>{ if (e.key === "Enter" && !e.isComposing){ e.preventDefault(); go(); } });
 }
 /* ---------- 播放解說：中文用中文語音、英文片段用英文語音；唸到哪段亮哪段，課文中的英文線索字同步標黃 ---------- */
-const COACH_RATES = [0.8, 1.0, 1.2];
+/* 中文、英文分開調整語速：中文是熟悉的語言可以快一點，英文慢一點聽清楚 */
+const COACH_RATES = {zh: [1.0, 1.2, 1.4, 1.6, 1.8], en: [0.6, 0.7, 0.8, 0.9, 1.0]};
+const COACH_RATE_DEF = {zh: 1.2, en: 0.8};
 let coachPlay = null;          // {token, items, i, paused}
-function coachRate(){ try{ const r = parseFloat(localStorage.getItem("readaloud:coachRate")); return COACH_RATES.includes(r) ? r : 1.0; }catch(e){ return 1.0; } }
+function coachRate(lang){
+  lang = lang === "en" ? "en" : "zh";
+  try{ const r = parseFloat(localStorage.getItem("readaloud:coachRate_" + lang)); return COACH_RATES[lang].includes(r) ? r : COACH_RATE_DEF[lang]; }
+  catch(e){ return COACH_RATE_DEF[lang]; }
+}
 function zhVoice(){
   if (!("speechSynthesis" in window)) return null;
   const all = speechSynthesis.getVoices();
@@ -4315,7 +4321,7 @@ function coachNextItem(token){
     const u = new SpeechSynthesisUtterance(p.t);
     if (p.lang === "en"){ u.lang = $("recLang").value; const v = pickVoice(S.voiceGender); if (v) u.voice = v; }
     else { u.lang = "zh-TW"; const v = zhVoice(); if (v) u.voice = v; }
-    u.rate = coachRate();
+    u.rate = coachRate(p.lang);                     // 每一小段開始時才讀語速：調整後馬上生效
     let done = false;
     const next = ()=>{ if (done) return; done = true; speakNext(); };
     u.onend = next;
@@ -4343,11 +4349,13 @@ function coachPlayBar(){
     btn(coachPlay.paused ? "▶ 繼續" : "⏸ 暫停", coachPause);
     btn("⏹ 停止", coachStop);
   }
-  btn(`語速 ${coachRate().toFixed(1)}`, ()=>{
-    const r = COACH_RATES[(COACH_RATES.indexOf(coachRate()) + 1) % COACH_RATES.length];
-    try{ localStorage.setItem("readaloud:coachRate", String(r)); }catch(e){}
-    coachPlayBar();
-  }, "下一段開始改用新的語速");
+  [["zh", "中文"], ["en", "英文"]].forEach(([lang, name])=>{
+    btn(`${name}語速 ${coachRate(lang).toFixed(1)}`, ()=>{
+      const list = COACH_RATES[lang], r = list[(list.indexOf(coachRate(lang)) + 1) % list.length];
+      try{ localStorage.setItem("readaloud:coachRate_" + lang, String(r)); }catch(e){}
+      coachPlayBar();
+    }, `點一下切換${name}的語速（${COACH_RATES[lang].join("／")}），下一句就生效`);
+  });
 }
 function coachSections(){
   return [...document.querySelectorAll("#coachBox .co-sec[data-say]")].map(el=>({el, label: el.dataset.label || "", text: el.dataset.say || ""}));
