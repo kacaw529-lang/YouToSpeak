@@ -225,6 +225,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;g
 .pl.gaprow{border-left:3px solid #7AA7D9;padding-left:8px}
 .pv{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;font-size:.86rem;line-height:1.7}
 .pv .warn{color:#B4444A}
+.fb-back{margin-top:6px;font-weight:700;color:#8A6200}
 #btnHear.peek-arm{background:#FFF1C9;border-color:#E0A100;color:#8A6200}
 .badge.tw{background:#FFF1C9;color:#8A6200}
 .use-row{display:flex;align-items:center;gap:10px;padding:4px 0 8px;font-size:.95rem;border-bottom:1px dashed var(--line);margin-bottom:6px}
@@ -2751,7 +2752,17 @@ function tapOption(g, i){
     if (!S.running){                            // 沒在朗讀：直接移到下一個未答的空格（字庫會跟著出現在旁邊）
       const nx = S.gaps.find(x=> !x.trans && !x.resolved && x.start >= g.start && x.start >= L.wordStart && x.start < L.wordEnd)
               || S.gaps.find(x=> !x.trans && !x.resolved && x.start >= L.wordStart && x.start < L.wordEnd);
-      if (nx){ S.idx = nx.start; paint(); updateHud(); }
+      if (nx){
+        S.idx = nx.start; paint(); updateHud();
+        if (nx.start < g.start){                // 後面都答完了，回到前面漏掉的題目：說清楚還差哪一題
+          const tip = document.createElement("div");
+          tip.className = "fb-back";
+          tip.textContent = nx.shown
+            ? `⬅ 還差第 (${nx.num}) 題：答案是「${nx.ans}」，點選它或唸出來就完成這一關。`
+            : `⬅ 還差第 (${nx.num}) 題還沒作答。`;
+          $("gapFb").appendChild(tip);
+        }
+      }
     }
   } else {
     gapFail(g, {pickIdx: i, pick: list[i]});
@@ -2849,8 +2860,8 @@ function paintGaps(){
     }
   });
   $("vocabBox").classList.toggle("qhide", on && S.gaps.some(g=> !g.resolved));   // 作答時先收起單字面板，中文意思會洩漏答案
-  (S.blockGapZh || []).forEach(b=>{    // 作答時，含未作答空格的句子先不顯示翻譯（學測沒有翻譯可看）
-    b.zhEl.hidden = on && b.gaps.some(id=> !S.gaps[id].resolved);
+  (S.blockGapZh || []).forEach(b=>{    // 作答時，含未作答空格的句子先不顯示翻譯（學測沒有翻譯可看）；答案已揭曉（連錯／看答案）就不必再藏
+    b.zhEl.hidden = on && b.gaps.some(id=> !S.gaps[id].resolved && !S.gaps[id].shown);
   });
   // 字庫題：把選項放在「目前這一格」旁邊，不必捲回頁首找選項（手機上尤其重要）
   const cur = atGap();
