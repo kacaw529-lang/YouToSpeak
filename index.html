@@ -5833,7 +5833,16 @@ Return only JSON in exactly this shape:
 {"title": "short Traditional Chinese title", "turns": [{"speaker": "Amy", "en": "...", "zh": "..."}]}`;
 }
 /* 驗證並整理 AI 回傳：說話者標籤必須是英文（下載的對話稿才能再被正確讀回） */
+/* AI 偶爾把整份內容再包一層 [ {...} ]：取出含有指定欄位的那一份 */
+function aiObj(d, key){
+  if (Array.isArray(d)){
+    const objs = d.filter(x=> x && typeof x === "object" && !Array.isArray(x));
+    return objs.find(x=> Array.isArray(x[key])) || objs[0] || d;
+  }
+  return d;
+}
 function validDialog(d){
+  d = aiObj(d, "turns");
   if (!d || !Array.isArray(d.turns)) return null;
   const map = {}, order = [];
   const turns = [];
@@ -5973,7 +5982,8 @@ const QT_JSON_TAIL = `
 - "why": ONE short sentence in Traditional Chinese for a senior high student, naming the clue in the context that points to the answer.
 - If target words were given, also list them in "targets" (as they appear) and in "vocab": {"word","pos","zh","use"}.
 - ${HARD_RULE}
-Return only JSON.`;
+Before answering, check every blank: its "answer" must appear word for word in that item's "en". If it does not, rewrite that sentence so it does (never explain the fix inside "why").
+Return only ONE JSON object (not wrapped in an array).`;
 function buildClozePrompt(o){
   return qtHeader(o, "綜合測驗 (cloze test)") + `
 ${o.words.length ? `Target words to use naturally in the passage (some may also be blanks of type 詞彙): ${(o.shown||o.words).join(", ")}` : ""}
@@ -6218,6 +6228,7 @@ If the images contain no reading passage, return {"paragraphs":[]}.
 Return only JSON in this shape (add "source" to every question): ${RD_JSON_SHAPE}`;
 /* 驗證：證據句用原文比對回文章中的句子；答案、選項、填充原字都要合理，不合格的題目剔除 */
 function validReading(d, rt, fromScan){
+  d = aiObj(d, "paragraphs");
   if (!d || !Array.isArray(d.paragraphs)){ genWhy = "AI 沒有給文章"; return null; }
   const turns = [];
   let pi = 0;
@@ -6416,6 +6427,7 @@ const BLANK_MARK = /_{2,}|＿{2,}|\(\s*\)|（\s*）|\[\s*\]/;
 /* 驗證 AI 回傳：答案必須真的出現在句子裡、選項含正解且不重複；不合格的空格直接剔除 */
 function validQt(d, qt, wantGaps){
   genWhy = "";
+  d = aiObj(d, "items");
   if (!d || !Array.isArray(d.items)) return null;
   const items = d.items.filter(t=> t && String(t.en||"").trim());
   if (items.length < 4){ genWhy = `AI 只回傳 ${items.length} 句`; return null; }
@@ -7034,7 +7046,7 @@ function renderDlgPreview(d){
       w.className = "warn";
       w.textContent = d.qtype === "trans"
         ? `⚠️ 要求 ${d.want} 題，實際可用 ${d.got} 題` + (d.dropped && d.dropped.length ? `；有 ${d.dropped.length} 個評分點和參考譯文對不上，已剔除` : "") + "。可以按「重新出題」，或直接練習。"
-        : `⚠️ 要求 ${d.want} 格，實際可用 ${d.got} 格（AI 給的答案和句子對不上的已剔除）。可以按「重新出題」，或直接練習。`;
+        : `⚠️ 要求 ${d.want} 格，實際可用 ${d.got} 格` + (d.dropped && d.dropped.length ? `；${d.dropped.join("、")} 這 ${d.dropped.length} 個字 AI 寫的句子裡沒有這個答案，已剔除` : "") + "。可以按「重新出題」，或直接練習。";
       pv.appendChild(w);
     }
     if (d.bank && d.bank.length){
@@ -7153,6 +7165,7 @@ async function prepImage(file){
 }
 /* 整理辨識結果：agree(ment) → agree、airplane/plane → airplane */
 function validScan(d){
+  d = aiObj(d, "words");
   if (!d || !Array.isArray(d.words)) return null;
   const words = [];
   d.words.forEach(x=>{
