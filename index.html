@@ -2776,17 +2776,22 @@ function gapFail(g, r){
     g.shown = true;
     paint();
     demonstrate(g.ans);
-    gapSay(`正確答案是「${g.ans}」。請把它說出來${gapUsesOptions(g) ? "（或點選它）" : ""}，再繼續往下。`, "bad");
+    gapSayShown(g, "bad");
     return;
   }
   g.hint = true;
   gapSay(`❌ 不是「${r.pick}」` + (gapUsesOptions(g) ? "，再想想看。" : `。提示：${hintText(g)}`), "bad");
   paint();
 }
-function gapShow(g){       // 按「聽答案」＝直接看答案
+function gapSayShown(g, kind){     // 答案揭曉時：一起給簡短解析＋「🙋 為什麼？」（答案已經看到了，正是需要理由的時候）
+  gapSay(`👀 (${g.num}) 正確答案是「${g.ans}」` + (g.why ? `：${g.why}` : "") + `　請把它說出來${gapUsesOptions(g) ? "（或點選它）" : ""}，再繼續往下。`, kind);
+  if (!g.trans) $("gapFb").appendChild(coachWhyBtn(()=> openCoachGap(g), "🙋 為什麼？"));
+}
+function gapShow(g){       // 按「看答案」＝直接看答案
   g.shown = true; g.attempts = Math.max(g.attempts, 1);
   if (g.trans){ S.gapBuf = []; S.transSaid = ""; g.live = null;
     gapSay(`參考譯文：${g.ans}　請跟著說一次（或打出來）再繼續。`, "bad"); }
+  else gapSayShown(g, "hint");
   paint();
   demonstrate(g.ans);
 }
@@ -4078,17 +4083,18 @@ function coachGapAt(wi){
   if (!w || !(w.gap >= 0)) return null;
   const g = S.gaps[w.gap];
   if (!g || g.trans) return null;
-  if (g.resolved || g.coach || g.coachSaved) return g;
+  if (g.resolved || g.shown || g.coach || g.coachSaved) return g;   // 已答、或答案已經揭曉（連錯／看答案）：點了看解析
   if (!gapsOn() && S.qtype && S.qtype !== "trans") return g;     // 影子跟讀：答案本來就看得到
   return null;
 }
 function openCoachGap(g, opt){
   if (!g || g.trans) return;
   opt = opt || {};
-  if (!g.resolved && !opt.review) return;
+  if (!g.resolved && !g.shown && !opt.review) return;
   const c = gapCtx(g);
   if (g.coach && g.coach.picks){ if (!c.picks.length) c.picks = g.coach.picks; if (!g.resolved) c.state = g.coach.state; }   // 重新開始後仍記得當時選了什麼
-  if (!g.resolved && !(g.coach && g.coach.picks)) c.state = "review";
+  if (!g.resolved && g.shown) c.state = "shown";              // 答案已揭曉、還沒唸出來：照「看了答案」解析
+  else if (!g.resolved && !(g.coach && g.coach.picks)) c.state = "review";
   c.exp = (g.coach && g.coach.exp) || null; c.thread = (g.coach && g.coach.thread) || [];
   c.manual = !!opt.review;
   c.saved = !c.exp && g.coachSaved ? true : false;
